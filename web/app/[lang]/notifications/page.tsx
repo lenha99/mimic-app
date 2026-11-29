@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PushButton } from "@/components/social/push-button";
+import { PushCheck } from "@/components/social/push-check";
 import { GuestInbox, InboxTabs } from "@/components/social/inbox-tabs";
 import styles from "@/components/social/social.module.css";
 import { VoiceAvatar } from "@/components/voice-avatar";
@@ -52,6 +53,7 @@ export default async function NotificationsPage() {
         <div style={{ display: "grid", justifyItems: "center", marginTop: 16 }}>
           <PushButton kind="mine" compact />
         </div>
+        <PushCheck />
       </main>
     );
   }
@@ -70,6 +72,7 @@ export default async function NotificationsPage() {
       <InboxTabs active="activity" />
       <div style={{ margin: "0 0 16px" }}>
         <PushButton kind="mine" compact />
+        <PushCheck />
       </div>
       {items.length === 0 ? (
         <p className={styles.empty}>
