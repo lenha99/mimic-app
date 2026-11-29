@@ -193,3 +193,40 @@ export async function testPush(retry = true): Promise<{ result: TestResult; stat
     return { result: "error" };
   }
 }
+
+/**
+ * 알림 점검(11/29) — 어디서 막히는지 한 단계씩. 버튼이 안 보이는 환경(카톡 안 브라우저 등)에서도
+ * 이유를 보여 주려고 따로 둔다.
+ */
+export type PushDiag = {
+  inApp: string | null;
+  ios: boolean;
+  standalone: boolean;
+  supported: boolean;
+  /** 서버 알림 공개키가 이 배포에 없다 — 브라우저 탓이 아니다 */
+  noKey: boolean;
+  permission: NotificationPermission | "unsupported";
+  subscribed: boolean;
+};
+
+export function inAppBrowser(): string | null {
+  const ua = navigator.userAgent;
+  if (/KAKAOTALK/i.test(ua)) return "카카오톡";
+  if (/Instagram/i.test(ua)) return "인스타그램";
+  if (/FBAN|FBAV/i.test(ua)) return "페이스북";
+  if (/NAVER\(inapp/i.test(ua)) return "네이버";
+  if (/Line\//i.test(ua)) return "라인";
+  return null;
+}
+
+export async function diagnosePush(): Promise<PushDiag> {
+  const capable = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const base = { inApp: inAppBrowser(), ios: isIos(), standalone: standalone(), supported: capable, noKey: !KEY };
+  if (!base.supported || base.noKey) return { ...base, permission: "Notification" in window ? Notification.permission : "unsupported", subscribed: false };
+  let subscribed = false;
+  try {
+    const reg = await within(navigator.serviceWorker.getRegistration("/"), 3000);
+    subscribed = Boolean(reg && (await within(reg.pushManager.getSubscription(), 3000)));
+  } catch {}
+  return { ...base, permission: Notification.permission, subscribed };
+}

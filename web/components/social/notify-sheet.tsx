@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "@/components/lang";
 import { disablePush, enablePush, readPrefs, savePrefs, testPush, type PushPrefs, type PushState } from "@/lib/push-client";
+import { PushCheck } from "./push-check";
 import styles from "./notify-sheet.module.css";
 
 /**
@@ -173,6 +174,8 @@ export function NotifySheet({
             </button>
           </>
         )}
+        {/* 알림이 안 올 때 — 켜짐/꺼짐과 상관없이 늘 연다(11/29) */}
+        <PushCheck />
       </div>
     </div>,
     document.body,
