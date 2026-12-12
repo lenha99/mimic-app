@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useT } from "@/components/lang";
 import { Coco } from "@/components/brand/coco";
-import type { AnimeLine, HypeScore } from "@/lib/anime";
+import { starsOf, type AnimeLine, type HypeScore } from "@/lib/anime";
 import type { TakePhase } from "./use-take";
 import s from "./anime.module.css";
 
 /** 대사 카드 — 원어 발음을 크게, 뜻을 작게 */
-export function LineCard({ line, big }: { line: AnimeLine; big?: boolean }) {
+export function LineCard({ line, big, foot }: { line: AnimeLine; big?: boolean; foot?: ReactNode }) {
   const t = useT();
   return (
     <div className={`${s.line} ${big ? s.lineBig : ""}`} style={{ "--hue": line.hue } as CSSProperties}>
@@ -19,6 +19,7 @@ export function LineCard({ line, big }: { line: AnimeLine; big?: boolean }) {
       <p className={s.say}>{line.say}</p>
       {t(line.ko, line.en) && <p className={s.ko}>{t(line.ko, line.en)}</p>}
       {big && <p className={s.tip}>{t(line.tip, line.tipEn)}</p>}
+      {foot}
     </div>
   );
 }
@@ -88,12 +89,11 @@ export function ScoreView({ score, url, name }: { score: HypeScore; url?: string
       </p>
       <p className={s.tier}>{t(score.tier.ko, score.tier.en)}</p>
       <p className={s.note}>{t(score.tier.note, score.tier.noteEn)}</p>
-      {!score.silent && score.burstMiss && (
-        <p className={s.note}>
-          {t(
-            `원본은 ${score.burstMiss.ref}번 끊어 외치는데 ${score.burstMiss.user}번이었어요 — 박자부터 맞춰 봐요`,
-            `The original hits ${score.burstMiss.ref} beats, you hit ${score.burstMiss.user} — match the beats first`,
-          )}
+      {!score.silent && <Stars n={starsOf(score.total)} />}
+      {!score.silent && score.coach && (
+        <p className={s.coach}>
+          <b>{t("다음엔 이것만", "Next take")}</b>
+          {t(score.coach.ko, score.coach.en)}
         </p>
       )}
       {score.badges.length > 0 && (
@@ -118,6 +118,19 @@ export function ScoreView({ score, url, name }: { score: HypeScore; url?: string
       )}
       {url && <Replay url={url} />}
     </div>
+  );
+}
+
+/** 별 셋 — 60·75·88. 채운 별만 반짝 */
+export function Stars({ n, small }: { n: number; small?: boolean }) {
+  return (
+    <span className={`${s.stars} ${small ? s.starsSmall : ""}`} role="img" aria-label={`★ ${n}/3`}>
+      {[0, 1, 2].map((i) => (
+        <span key={i} className={i < n ? s.starOn : ""} style={{ animationDelay: `${0.8 + i * 0.18}s` }}>
+          ★
+        </span>
+      ))}
+    </span>
   );
 }
 

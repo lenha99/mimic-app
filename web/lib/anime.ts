@@ -207,7 +207,43 @@ export type HypeScore = {
   bars: [string, string, number][];
   /** 원본과 덩어리 수가 안 맞아 상한에 걸렸을 때 */
   burstMiss?: { ref: number; user: number };
+  /** 다음 테이크에 고칠 것 하나 — 가장 약한 칸에서 뽑는다 */
+  coach?: { ko: string; en: string };
 };
+
+/** 별 — 60·75·88. 대사마다 최고 별을 모은다(9대사 × 3 = 27) */
+export const STAR_CUTS = [60, 75, 88] as const;
+export const starsOf = (total: number) => STAR_CUTS.filter((c) => total >= c).length;
+
+/**
+ * 한 줄 코칭 — "다음엔 이것만". 원본보다 길었나 짧았나(서버 length), 끊은 횟수(bursts), 가장 약한 칸.
+ * 점수를 깎은 이유를 하나만 짚어야 다음 테이크에 바로 고친다.
+ */
+function coachOf(r: OriginalScore): HypeScore["coach"] {
+  const b = r.breakdown;
+  const len = r.length;
+  const bu = r.bursts;
+  const cands: [number, { ko: string; en: string }][] = [];
+  if (len && len.ref > 0) {
+    const k = len.user / len.ref;
+    if (k > 1.35) cands.push([40 - (k - 1) * 60, { ko: `원본보다 ${Math.round((k - 1) * 100)}% 느렸어요 — 조금 더 빠르게 몰아쳐요`, en: `${Math.round((k - 1) * 100)}% slower than the original — speed up` }]);
+    else if (k < 0.72) cands.push([40 - (1 - k) * 80, { ko: "원본보다 짧았어요 — 끝을 더 길게 끌어요", en: "Shorter than the original — drag the ending out" }]);
+  }
+  if (bu && bu.ref > 0 && Math.abs(bu.ref - bu.user) >= 2) {
+    cands.push([
+      (b.rhythm ?? 60) - 5,
+      bu.user < bu.ref
+        ? { ko: `원본은 ${bu.ref}번 끊어 외쳐요 — 한 글자씩 또박또박`, en: `The original hits ${bu.ref} beats — punch each syllable` }
+        : { ko: `원본은 ${bu.ref}덩어리예요 — 더 이어서 한 호흡에`, en: `The original is ${bu.ref} chunks — connect it in one breath` },
+    ]);
+  }
+  if (typeof b.energy === "number") cands.push([b.energy, { ko: "기세가 약해요 — 배에 힘 주고 더 크게!", en: "Not enough drive — louder, from the gut!" }]);
+  if (r.pitch_scored !== false) cands.push([b.pitch, { ko: "억양이 달라요 — 원본을 한 번 듣고 올라가고 내려가는 곳만 따라 해요", en: "Intonation differs — listen once and copy the rises and falls" }]);
+  cands.push([b.timing, { ko: "센 곳·약한 곳이 달라요 — 원본에서 힘주는 글자를 따라가요", en: "Stress pattern differs — hit the same syllables as the original" }]);
+  cands.push([b.tone + 6, { ko: "발음을 원본 쪽으로 — 입을 더 크게 벌려 또렷하게", en: "Closer pronunciation — open your mouth, be crisp" }]);
+  cands.sort((a, c) => a[0] - c[0]);
+  return cands[0]?.[1];
+}
 
 const clamp = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
 
@@ -234,8 +270,10 @@ export function silentScore(movie = false): HypeScore {
 /** 서버 원본 비교 결과(modal_app._score profile="anime") → 화면용 점수 */
 export type OriginalScore = {
   score: number;
-  breakdown: { pitch: number; tone: number; timing: number; energy?: number };
+  breakdown: { pitch: number; tone: number; timing: number; energy?: number; rhythm?: number };
   pitch_scored?: boolean;
+  /** 원본·내 녹음 길이(초) — 12/13 부터 서버가 준다 */
+  length?: { ref: number; user: number };
   bursts?: { ref: number; user: number; ok: boolean };
   waveform?: { ref: number[]; user: number[] };
 };
@@ -246,10 +284,11 @@ export function fromOriginal(r: OriginalScore, movie = false): HypeScore {
   const total = clamp(r.score);
   // 밈 기준 채점(영화 대사)은 기세(energy)를 따로 안 돌려준다 — 없는 칸을 0 으로 그리지 않는다
   const bars: [string, string, number][] = [
-    ...(r.pitch_scored === false ? [] : ([["억양 모양", "Intonation", b.pitch]] as [string, string, number][])),
-    ["박자", "Rhythm", b.timing],
+    ...(r.pitch_scored === false ? [] : ([["억양", "Intonation", b.pitch]] as [string, string, number][])),
+    ["강약", "Flow", b.timing],
+    ...(typeof b.rhythm === "number" ? ([["박자", "Beats", b.rhythm]] as [string, string, number][]) : []),
     ...(typeof b.energy === "number" ? ([["기세", "Drive", b.energy]] as [string, string, number][]) : []),
-    ["목소리 결", "Tone", b.tone],
+    ["발음", "Sound", b.tone],
   ];
   const badges: HypeScore["badges"] = [];
   if (b.timing >= 95 && (r.bursts?.ok ?? true)) badges.push({ ko: "칼박자", en: "Perfect timing" });
@@ -265,6 +304,7 @@ export function fromOriginal(r: OriginalScore, movie = false): HypeScore {
     silent,
     bars,
     burstMiss: r.bursts && !r.bursts.ok ? r.bursts : undefined,
+    coach: total >= 95 ? undefined : coachOf(r),
   };
 }
 

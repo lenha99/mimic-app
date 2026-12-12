@@ -43,16 +43,25 @@ FUNNELS = [
         ("enter_open", "들려주기 누름", None),
         ("weekly_enter", "올라감", None),
     ]),
-    ("음감 챌린지", [
+    ("음감 게임", [
         ("ear_view", "들어옴", None),
         ("ear_start", "시작", None),
         ("ear_end", "한 판 끝", None),
         ("ear_share", "도전장 보냄", None),
     ]),
     # 한 판 더는 공유와 따로 본다 — 퍼널에 끼우면 첫 판에서 바로 공유한 사람이 빠진다.
-    ("음감 챌린지 · 다시 하기", [
+    ("음감 게임 · 다시 하기", [
         ("ear_end", "한 판 끝", None),
         ("ear_retry", "한 판 더", None),
+    ]),
+    ("애니 명대사", [
+        ("anime_view", "들어옴", None),
+        ("anime_take", "외침", None),
+        ("anime_share", "도전장 보냄", None),
+    ]),
+    ("애니 · 도전장 받은 쪽", [
+        ("anime_vs_view", "도전장 열어 봄", None),
+        ("anime_take", "외침", None),
     ]),
     ("갤러리", [
         ("weekly_view", "목소리 탭 봄", None),

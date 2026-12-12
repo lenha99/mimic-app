@@ -26,6 +26,11 @@ export const GOALS: Goal[] = [
   { id: "character", emoji: "🦸", ko: "캐릭터 목소리", en: "Character voices", track: "voice", cat: "캐릭터" },
   { id: "ad", emoji: "📣", ko: "광고·내레이션", en: "Ads & narration", track: "voice", cat: "광고" },
   { id: "events", emoji: "🥂", ko: "행사·축사", en: "Events & toasts", track: "speech", cat: "행사" },
+  { id: "anime", emoji: "⚡", ko: "애니 캐릭터", en: "Anime characters", track: "voice", cat: "애니 캐릭터" },
+  { id: "youtube", emoji: "📹", ko: "유튜브·방송", en: "YouTube & streaming", track: "voice", cat: "유튜브·방송" },
+  { id: "comedy", emoji: "😂", ko: "코미디·속마음 더빙", en: "Comedy & pet dubs", track: "voice", cat: "코미디" },
+  { id: "sageuk", emoji: "👑", ko: "사극", en: "Historical drama", track: "voice", cat: "사극" },
+  { id: "poem", emoji: "📜", ko: "시·낭독", en: "Poetry reading", track: "anchor", cat: "낭독" },
 ];
 
 const DAY = 86_400_000;

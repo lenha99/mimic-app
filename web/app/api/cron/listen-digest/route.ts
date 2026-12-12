@@ -1,5 +1,6 @@
 import { kstStamp, notify, ownerTarget } from "@/lib/notify-server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { sendAnnouncement } from "@/lib/announce-server";
 
 /**
  * 하루 요약 — "오늘 N명이 당신 목소리를 들었어요". Vercel Cron 이 매일 저녁 8시(KST)에 부른다.
@@ -12,12 +13,17 @@ export async function GET(req: Request) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
+  // 업데이트 공지(있으면 한 번만) — 요약이 비어도 나가야 하니 먼저
+  const announced = await sendAnnouncement().catch((e) => {
+    console.error("[announce] failed", e);
+    return 0;
+  });
   const service = createServiceClient();
   const since = new Date(Date.now() - 86_400_000).toISOString();
   const { data: listens } = await service.from("entry_listens").select("entry_id").gte("created_at", since).limit(10_000);
   const perEntry = new Map<string, number>();
   (listens ?? []).forEach((l) => perEntry.set(l.entry_id, (perEntry.get(l.entry_id) ?? 0) + 1));
-  if (!perEntry.size) return Response.json({ sent: 0 });
+  if (!perEntry.size) return Response.json({ sent: 0, announced });
 
   const { data: entries } = await service.from("weekly_entries").select("id, owner, user_id").in("id", [...perEntry.keys()]);
   const perOwner = new Map<string, { n: number; entryId: string; userId: string | null }>();
@@ -40,5 +46,5 @@ export async function GET(req: Request) {
     });
     sent++;
   }
-  return Response.json({ sent });
+  return Response.json({ sent, announced });
 }

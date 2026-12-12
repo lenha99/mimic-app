@@ -4,7 +4,7 @@ import { animeLine } from "@/lib/anime";
 import { getT } from "@/lib/i18n-server";
 import Solo from "./solo";
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ vs?: string; by?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const line = animeLine((await params).id);
@@ -15,8 +15,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title, description, openGraph: { title, description } };
 }
 
-export default async function AnimeLinePage({ params }: Props) {
+export default async function AnimeLinePage({ params, searchParams }: Props) {
   const line = animeLine((await params).id);
   if (!line) notFound();
-  return <Solo id={line.id} />;
+  const q = await searchParams;
+  const n = Number(q.vs);
+  // 도전장 링크 — ?vs=점수&by=이름. 이상한 값은 버린다
+  const vs = Number.isFinite(n) && n > 0 && n <= 100 ? { score: Math.round(n), by: (q.by ?? "").slice(0, 20) || "친구" } : null;
+  return <Solo id={line.id} vs={vs} />;
 }

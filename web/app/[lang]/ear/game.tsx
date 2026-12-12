@@ -262,8 +262,8 @@ export default function EarGame() {
     );
     const url = `${location.origin}/ear/c?${query}`;
     const text = t(
-      `${title.emoji} 음감 챌린지 ${result.run.score.toLocaleString()}점 · "${title.ko}" 나옴. 같은 문제로 나 이겨 봐!`,
-      `${title.emoji} Ear Challenge: ${result.run.score.toLocaleString()} pts · "${title.en}". Same questions — beat me!`,
+      `${title.emoji} 음감 게임 ${result.run.score.toLocaleString()}점 · "${title.ko}" 나옴. 같은 문제로 나 이겨 봐!`,
+      `${title.emoji} Ear Game: ${result.run.score.toLocaleString()} pts · "${title.en}". Same questions — beat me!`,
     );
     if (!tune) track("ear_share", { via: title.id });
     const r = await shareLink(url, text);
@@ -285,7 +285,7 @@ export default function EarGame() {
         <section className={styles.intro}>
           <Coco mood="sing" size={132} />
           <p className="eyebrow">{t("듣고 탭만 하면 돼요 · 마이크 X", "Just listen and tap · no mic")}</p>
-          <h1 className={styles.title}>{t("음감 챌린지", "Ear Challenge")}</h1>
+          <h1 className={styles.title}>{t("음감 게임", "Ear Game")}</h1>
           <p className={styles.sub}>
             {t("코코가 들려주는 소리, 더 높은 쪽은? 맞힐수록 점점 미세해져요. 너의 귀는 몇 등급?", "Which of Coco's notes is higher? It gets finer as you go. How sharp are your ears?")}
           </p>

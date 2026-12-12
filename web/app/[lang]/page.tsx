@@ -85,11 +85,7 @@ export default async function Home() {
         faces={perPerson(gallery, 1).map((e) => e.avatar)}
       />
 
-      {/* 릴레이 더빙(11/8) — 여러 사람 목소리로 장면 하나. 연습실 바로 아래, 처음 온 사람도 버튼 하나로 출연. */}
-      <RelayHomeCard />
-
-      {/* 온라인 방(11/10) — 친구와 원격으로 같이 읽고 녹음·채팅. 있는 줄 모르면 없는 기능이라 홈에 따로. */}
-      <RoomsHomeCard />
+      <PlayNow lines={lines.length} t={t} />
 
       {/* 운영자 픽 — 좋은 목소리는 첫 화면에서 바로 들린다. */}
       <HomePick pick={splitPicks(gallery).pick} />
@@ -105,61 +101,13 @@ export default async function Home() {
       {/* MIMIC 라운지(오픈채팅) — 한 번이라도 녹음해 본 사람에게만. 처음 온 사람·다른 방 방장 눈엔 안 보인다. */}
       <HomeLounge />
 
-      {/* 그 밖의 입구 — 연습실로 이어지지 않는 놀거리라 아래에 작게. */}
+      {/* 친구랑 같이(12/13 아래로) — 45일 동안 릴레이 녹음 11명·출연 6명, 온라인 방은 만든 사람 1명·들어온 사람 0명.
+          둘 다 "지금 같이 할 사람"이 있어야 재미가 나는데 아직 사람이 적다. 혼자 바로 되는 놀거리를 위로 올리고 여기엔 남겨만 둔다. */}
       <div className={home.sectionHead}>
-        <h2>{t("더 놀거리", "More to try")}</h2>
+        <h2>{t("친구랑 같이", "With friends")}</h2>
       </div>
-      <nav className={home.bento} aria-label={t("둘러보기", "Explore")}>
-        {/* 음감 챌린지 — 마이크 없이 탭만. 녹음이 부담스러운 사람도 바로 할 수 있는 유일한 놀거리라 맨 앞·가로 한 줄. */}
-        <Link href="/ear" className={`${home.tile} ${home.tileVoice}`} data-tour="home-ear" style={{ gridColumn: "1 / -1", minHeight: 96 }}>
-          <span className={home.tileEmoji} aria-hidden="true">
-            🦜
-          </span>
-          <span className={home.tileText}>
-            <b>{t("음감 챌린지", "Ear Challenge")}</b>
-            <small>{t("듣고 탭만 · 마이크 X · 너의 귀는 몇 등급?", "Listen & tap · no mic · how sharp are your ears?")}</small>
-          </span>
-          <i className={home.tileNew}>NEW</i>
-        </Link>
-        <Link href="/voice" className={`${home.tile} ${home.tileVoice}`} data-tour="home-voice">
-          <span className={home.tileEmoji} aria-hidden="true">
-            🎤
-          </span>
-          <span className={home.tileText}>
-            <b>{t("음역대 테스트", "Vocal range")}</b>
-            <small>{t("내 최고음은 🐬 돌고래급? · 10초", "Are you 🐬 Dolphin? · 10s")}</small>
-          </span>
-        </Link>
-        <Link href="/challenges" className={`${home.tile} ${home.tileLine}`} data-tour="home-memes">
-          <span className={home.tileEmoji} aria-hidden="true">
-            🎬
-          </span>
-          <span className={home.tileText}>
-            <b>{t("명대사 따라하기", "Movie lines")}</b>
-            <small>{t(`대사 ${lines.length}개 · 점수 대결`, `${lines.length} lines · score battle`)}</small>
-          </span>
-        </Link>
-        <Link href="/anime" className={`${home.tile} ${home.tileAnime}`} data-tour="home-anime">
-          <span className={home.tileEmoji} aria-hidden="true">
-            🌀
-          </span>
-          <span className={home.tileText}>
-            <b>{t("애니 명대사 기합 대결", "Anime lines hype battle")}</b>
-            <small>{t("심장을 바쳐라! 오마에와 모 신데이루 · 친구랑 폰 하나로", "Shout iconic lines · battle friends on one phone")}</small>
-          </span>
-          <i className={home.tileNew}>NEW</i>
-        </Link>
-        <Link href="/relay" className={`${home.tile} ${home.tileLine}`} data-tour="home-relay-tile" style={{ gridColumn: "1 / -1", minHeight: 96 }}>
-          <span className={home.tileEmoji} aria-hidden="true">
-            🎞️
-          </span>
-          <span className={home.tileText}>
-            <b>{t("릴레이 더빙", "Relay Dubbing")}</b>
-            <small>{t("한 줄씩 이어 만드는 장면 · 친구랑 온라인 방도", "One line each · or a room with friends online")}</small>
-          </span>
-          <i className={home.tileNew}>NEW</i>
-        </Link>
-      </nav>
+      <RelayHomeCard />
+      <RoomsHomeCard />
 
       <HomeBeacon />
 
@@ -184,6 +132,59 @@ export default async function Home() {
         </Link>
       </footer>
     </main>
+  );
+}
+
+/**
+ * 지금 바로 놀기(12/13) — 연습실 바로 아래. 예전엔 홈 맨 아래 "더 놀거리"라 대부분 못 보고 나갔다
+ * (애니 들어온 사람 45일간 30명). 마이크 없는 음감 게임이 맨 앞 — 녹음이 부담스러운 사람도 바로 한다.
+ */
+function PlayNow({ lines, t }: { lines: number; t: (ko: string, en: string) => string }) {
+  return (
+    <>
+      <div className={home.sectionHead}>
+        <h2>{t("지금 바로 놀기", "Play now")}</h2>
+      </div>
+      <nav className={home.bento} aria-label={t("놀거리", "Games")}>
+        <Link href="/anime" className={`${home.tile} ${home.tileAnime}`} data-tour="home-anime" style={{ gridColumn: "1 / -1", minHeight: 104 }}>
+          <span className={home.tileEmoji} aria-hidden="true">
+            🌀
+          </span>
+          <span className={home.tileText}>
+            <b>{t("애니 명대사 외치기", "Anime line shout")}</b>
+            <small>{t("심장을 바쳐라! · 혼자 러시 · 별 모으기 · 친구에게 도전장", "Solo rush · collect stars · challenge friends")}</small>
+          </span>
+          <i className={home.tileNew}>NEW</i>
+        </Link>
+        <Link href="/ear" className={`${home.tile} ${home.tileVoice}`} data-tour="home-ear">
+          <span className={home.tileEmoji} aria-hidden="true">
+            🦜
+          </span>
+          <span className={home.tileText}>
+            <b>{t("음감 게임", "Ear Game")}</b>
+            <small>{t("듣고 탭만 · 마이크 X", "Listen & tap · no mic")}</small>
+          </span>
+        </Link>
+        <Link href="/voice" className={`${home.tile} ${home.tileVoice}`} data-tour="home-voice">
+          <span className={home.tileEmoji} aria-hidden="true">
+            🎤
+          </span>
+          <span className={home.tileText}>
+            <b>{t("음역대 테스트", "Vocal range")}</b>
+            <small>{t("내 최고음은 🐬 돌고래급? · 10초", "Are you 🐬 Dolphin? · 10s")}</small>
+          </span>
+        </Link>
+        <Link href="/challenges" className={`${home.tile} ${home.tileLine}`} data-tour="home-memes" style={{ gridColumn: "1 / -1" }}>
+          <span className={home.tileEmoji} aria-hidden="true">
+            🎬
+          </span>
+          <span className={home.tileText}>
+            <b>{t("명대사 따라하기", "Movie lines")}</b>
+            <small>{t(`영화·드라마 대사 ${lines}개 · 점수 대결`, `${lines} movie lines · score battle`)}</small>
+          </span>
+        </Link>
+      </nav>
+    </>
   );
 }
 
