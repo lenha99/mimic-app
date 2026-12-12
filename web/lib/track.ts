@@ -46,6 +46,11 @@ export type TrackKind =
   | "pass_levelup"
   | "anime_view"
   | "anime_take"
+  // 애니 — 러시(혼자 5연속)·도전장(링크로 내 점수 보내기)·도전장 받고 들어옴
+  | "anime_rush_start"
+  | "anime_rush_done"
+  | "anime_share"
+  | "anime_vs_view"
   | "duel_start"
   | "duel_done"
   | "enter_fail"

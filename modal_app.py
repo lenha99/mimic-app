@@ -494,6 +494,7 @@ WEEKLY = ("weekly_view", "weekly_play", "weekly_like", "enter_open", "weekly_ent
           "intro_view", "intro_skip", "intro_done",
           "mission_open", "mission_like", "mission_next", "mission_rec", "mission_done", "mission_skip",
           "pass_view", "pass_levelup", "anime_view", "anime_take", "duel_start", "duel_done",
+          "anime_rush_start", "anime_rush_done", "anime_share", "anime_vs_view",
           # 연습 피드백 게시판 (web/lib/track.ts 와 같은 목록)
           "board_entry", "board_view", "board_open", "board_check", "board_play", "board_note",
           "board_ask_open", "board_post", "board_post_fail",
@@ -911,6 +912,32 @@ def _timing_envelope(ref, usr):
     return 100.0 * max(0.0, shape) * dur
 
 
+def _timing_anime(ref, usr):
+    """애니용 박자 (0~100) — 강약 흐름 모양 × 너그러운 길이.
+
+    _timing_envelope 은 길이 비율을 그대로 곱해서, 원본보다 1.5배 천천히 외치면 박자가
+    3분의 1로 깎였다. 원본 클립엔 배경음악까지 깔려 포락선 상관이 0 근처에 머물러,
+    원어 TTS 로 정확히 읽혀도 박자 0~25 였다. 상관은 -0.2 부터 살려 주고, 길이는
+    ±30% 까진 그대로 두고 그 밖에서만 깎는다.
+    """
+    import numpy as np
+
+    def envelope(y, n=64):
+        rms = librosa.feature.rms(y=y, frame_length=1024, hop_length=256)[0]
+        if len(rms) < 2:
+            return np.zeros(n)
+        e = np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(rms)), rms)
+        return e / (e.max() + 1e-9)
+
+    c = float(np.corrcoef(envelope(ref), envelope(usr))[0, 1])
+    if not np.isfinite(c):
+        c = 0.0
+    shape = float(np.clip((c + 0.2) / 0.9, 0.0, 1.0))
+    off = abs(float(np.log(len(usr) / len(ref))))
+    dur = float(np.exp(-max(0.0, off - 0.26) / 0.45))
+    return 100.0 * shape * dur
+
+
 # 표시 점수 곡선 — (원점수, 표시점수) 매듭. 사이는 직선으로 잇는다.
 # 원점수는 "기계가 본 닮음"이라 사람이 남의 목소리를 따라 하면 음색에서 깎여
 # 40~60 에 몰린다. 제대로 해도 50점이면 자랑할 데가 없다. 그래서 위로 휜다.
@@ -923,14 +950,17 @@ SCORE_CURVE = [(0, 0), (20, 30), (35, 55), (50, 72), (65, 85), (80, 94), (100, 1
 # 애니 명대사 곡선 — 밈 곡선보다 덜 휜다. 애니 채점은 음색 비중을 내려서(남의 목소리
 # 결은 일반인이 못 낸다) 원점수가 이미 덜 깎이니, 같은 곡선에 태우면 100 이 흔해진다.
 # 90 위는 원본을 거의 그대로 재현해야만 나오게 둔다.
-ANIME_CURVE = [(0, 0), (20, 20), (40, 45), (60, 70), (75, 85), (90, 97), (100, 100)]
+# 12/13 다시 폈다: 실사용 50테이크 중앙값 36점이었고, 원어 TTS 로 제대로 읽혀도 38점이었다 —
+# 원본 클립에 배경음악이 깔려 있어 사람이 아무리 잘해도 원점수가 30~45 에 몰린다.
+# 그 구간이 "잘했다"(70~85)로 보이게 위로 휜다. 오답 마진은 아래 가중치·상한이 지킨다.
+ANIME_CURVE = [(0, 0), (15, 22), (30, 52), (45, 76), (60, 89), (80, 97), (100, 100)]
 
 # 애니 가중치 — 따라하기의 핵심은 억양 모양과 끊어 외친 박자다.
-ANIME_WEIGHTS = {"pitch": 0.35, "timing": 0.35, "tone": 0.15, "energy": 0.15}
+ANIME_WEIGHTS = {"pitch": 0.30, "timing": 0.25, "tone": 0.20, "energy": 0.10, "rhythm": 0.15}
 # 소리 덩어리(음절) 수가 원본의 이 비율보다 적거나 많으면 따라한 게 아니다 —
 # "라센가앙"을 "아아악" 한 덩어리로 지르면 여기서 막힌다.
-ANIME_BURST_MIN_RATIO = 0.55
-ANIME_BURST_CAP_RAW = 45   # 막히면 원점수 상한 (곡선 뒤 약 51점)
+ANIME_BURST_MIN_RATIO = 0.45
+ANIME_BURST_CAP_RAW = 30   # 막히면 원점수 상한 (곡선 뒤 52점)
 
 
 def _curve(raw, curve=None):
@@ -1038,7 +1068,7 @@ def _score(reference_path, user_path, profile="meme"):
     tone = 100.0 * float(np.clip(1.0 - tone_cost, 0.0, 1.0))
 
     # 타이밍: 에너지 포락선 상관 × 길이 비율
-    timing = _timing_envelope(ref, usr)
+    timing = _timing_anime(ref, usr) if anime else _timing_envelope(ref, usr)
 
     # 가중 합 (억양 없으면 그 가중치를 음색/타이밍에 재분배)
     # 가중치 근거: test/calibration_test.py 의 변형 사다리로 격자탐색한 값.
@@ -1049,9 +1079,14 @@ def _score(reference_path, user_path, profile="meme"):
     if anime:
         W = ANIME_WEIGHTS
         energy = _energy_match(ref, usr, SR)
+        br, bu = _bursts(ref, SR), _bursts(usr, SR)
+        # 끊어 외치기 — 덩어리 수가 원본과 얼마나 가까운가 (반이면 약 21점)
+        rhythm = 100.0 * float(np.exp(-abs(np.log(bu / br)) / 0.45))
+        # 음색: 남의 목소리 결은 일반인이 못 낸다 — 코사인 0.15~0.55 를 0~100 으로 편다
+        tone = 100.0 * float(np.clip((tone / 100.0 - 0.15) / 0.40, 0.0, 1.0))
         if pitch is not None:
             comps.append((pitch, W["pitch"]))
-        comps += [(tone, W["tone"]), (timing, W["timing"]), (energy, W["energy"])]
+        comps += [(tone, W["tone"]), (timing, W["timing"]), (energy, W["energy"]), (rhythm, W["rhythm"])]
     else:
         if pitch is not None:
             comps.append((pitch, 0.15))
@@ -1060,7 +1095,8 @@ def _score(reference_path, user_path, profile="meme"):
     wsum = sum(w for _, w in comps)
     raw = sum(v * w for v, w in comps) / wsum
     if anime:
-        br, bu = _bursts(ref, SR), _bursts(usr, SR)
+        # 말소리 결이 전혀 안 닮았으면(비명·잡음) 나머지가 맞아도 깎는다 — 사람 말이면 18 은 넘는다
+        raw *= float(np.clip(0.55 + tone / 40.0, 0.0, 1.0))
         ratio = min(br, bu) / max(br, bu)
         burst = {"ref": br, "user": bu, "ok": ratio >= ANIME_BURST_MIN_RATIO or abs(br - bu) <= 1}
         if not burst["ok"]:
@@ -1094,4 +1130,7 @@ def _score(reference_path, user_path, profile="meme"):
         out["profile"] = "anime"
         out["breakdown"]["energy"] = round(_curve(energy, curve))
         out["bursts"] = burst
+        out["breakdown"]["rhythm"] = round(_curve(rhythm, curve))
+        # 한 줄 조언용 — 원본보다 길었나 짧았나(초)
+        out["length"] = {"ref": round(len(ref) / SR, 2), "user": round(len(usr) / SR, 2)}
     return out

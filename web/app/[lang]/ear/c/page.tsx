@@ -20,7 +20,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   const lang = await getLang();
   const t = tr(lang);
   const { card } = await params(searchParams);
-  if (!card) return { title: t("음감 챌린지", "Ear Challenge"), robots: { index: false } };
+  if (!card) return { title: t("음감 게임", "Ear Game"), robots: { index: false } };
   const title0 = titleById(card.title) ?? TITLES[0];
   const who = card.name || t("친구", "A friend");
   const title = t(
@@ -54,7 +54,7 @@ export default async function Challenge({ searchParams }: Props) {
         <p className="eyebrow">{t("⚔️ 도전장이 왔어요", "⚔️ You've been challenged")}</p>
         {card && title ? (
           <>
-            <p className={styles.sub}>{t(`${who}의 음감 챌린지 기록`, `${who}'s Ear Challenge score`)}</p>
+            <p className={styles.sub}>{t(`${who}의 음감 게임 기록`, `${who}'s Ear Game score`)}</p>
             <p className={styles.bigScore}>{card.score.toLocaleString()}</p>
             <div className={styles.titleCard}>
               <span className={styles.titleEmoji}>{title.emoji}</span>
@@ -65,7 +65,7 @@ export default async function Challenge({ searchParams }: Props) {
             </div>
           </>
         ) : (
-          <h1 className={styles.title}>{t("음감 챌린지", "Ear Challenge")}</h1>
+          <h1 className={styles.title}>{t("음감 게임", "Ear Game")}</h1>
         )}
         <Link href={href} className={styles.start} style={{ textDecoration: "none" }}>
           {card ? t("도전 수락 ▶ 같은 문제로 붙기", "Accept ▶ same questions") : t("시작 ▶", "Start ▶")}

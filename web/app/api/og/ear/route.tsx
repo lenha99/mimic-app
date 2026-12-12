@@ -5,7 +5,7 @@ import { tr } from "@/lib/i18n";
 import { readCard, titleById, TITLES } from "@/lib/ear";
 
 /**
- * 음감 챌린지 도전장 미리보기(1200×630). 카톡·인스타 DM 에 링크를 붙이면 이 그림이 뜬다.
+ * 음감 게임 도전장 미리보기(1200×630). 카톡·인스타 DM 에 링크를 붙이면 이 그림이 뜬다.
  * 점수와 칭호가 크게, "이 점수 넘을 수 있어?"가 한 줄. 카드 없이 부르면 게임 소개 그림.
  */
 export const contentType = "image/png";
@@ -39,7 +39,7 @@ export async function GET(req: Request) {
   const t = tr(lang);
   const title = card ? (titleById(card.title) ?? TITLES[0]) : null;
 
-  const kicker = t("음감 챌린지", "EAR CHALLENGE");
+  const kicker = t("음감 게임", "EAR GAME");
   const who = card?.name ? t(`${card.name}의 귀`, `${card.name}'s ears`) : t("내 귀는", "My ears");
   const headline = title ? `${title.emoji} ${t(title.ko, title.en)}` : t("너의 귀는 몇 등급?", "How sharp are your ears?");
   const score = card ? card.score.toLocaleString("en-US") : "";
