@@ -43,6 +43,13 @@ FUNNELS = [
         ("enter_open", "들려주기 누름", None),
         ("weekly_enter", "올라감", None),
     ]),
+    ("음감 챌린지", [
+        ("ear_view", "들어옴", None),
+        ("ear_start", "시작", None),
+        ("ear_end", "한 판 끝", None),
+        ("ear_retry", "한 판 더", None),
+        ("ear_share", "도전장 보냄", None),
+    ]),
     ("갤러리", [
         ("weekly_view", "목소리 탭 봄", None),
         ("weekly_play", "들음", None),

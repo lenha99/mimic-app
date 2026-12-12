@@ -110,6 +110,17 @@ export default async function Home() {
         <h2>{t("더 놀거리", "More to try")}</h2>
       </div>
       <nav className={home.bento} aria-label={t("둘러보기", "Explore")}>
+        {/* 음감 챌린지 — 마이크 없이 탭만. 녹음이 부담스러운 사람도 바로 할 수 있는 유일한 놀거리라 맨 앞·가로 한 줄. */}
+        <Link href="/ear" className={`${home.tile} ${home.tileVoice}`} data-tour="home-ear" style={{ gridColumn: "1 / -1", minHeight: 96 }}>
+          <span className={home.tileEmoji} aria-hidden="true">
+            🦜
+          </span>
+          <span className={home.tileText}>
+            <b>{t("음감 챌린지", "Ear Challenge")}</b>
+            <small>{t("듣고 탭만 · 마이크 X · 너의 귀는 몇 등급?", "Listen & tap · no mic · how sharp are your ears?")}</small>
+          </span>
+          <i className={home.tileNew}>NEW</i>
+        </Link>
         <Link href="/voice" className={`${home.tile} ${home.tileVoice}`} data-tour="home-voice">
           <span className={home.tileEmoji} aria-hidden="true">
             🎤

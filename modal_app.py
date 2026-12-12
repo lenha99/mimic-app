@@ -507,7 +507,9 @@ WEEKLY = ("weekly_view", "weekly_play", "weekly_like", "enter_open", "weekly_ent
           # 카톡 오픈채팅방 입장 버튼
           "kakao_open",
           # 승급전 (web/lib/track.ts 와 같은 목록)
-          "exam_start", "exam_pass", "exam_fail")
+          "exam_start", "exam_pass", "exam_fail",
+          # 음감 챌린지 (web/lib/track.ts 와 같은 목록) — ear_end 의 meme_id 에 "점수.맞힘.문제수.최고칸.최고콤보"
+          "ear_view", "ear_start", "ear_end", "ear_retry", "ear_share", "ear_challenge_view")
 
 
 @app.function(image=slim_image, volumes={REF_DIR: volume})

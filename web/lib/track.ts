@@ -114,7 +114,15 @@ export type TrackKind =
   // 승급전 — 시작 · 통과 · 탈락 (via=레벨)
   | "exam_start"
   | "exam_pass"
-  | "exam_fail";
+  | "exam_fail"
+  // 음감 챌린지 (12/12) — 들어옴(view) → 시작(start, via=solo|vs) → 끝(end, meme_id=점수.맞힘.문제수.최고칸.최고콤보)
+  // → 한 판 더(retry) · 도전장(share) → 도전장 받은 사람이 봄(challenge_view, via=보낸 사람)
+  | "ear_view"
+  | "ear_start"
+  | "ear_end"
+  | "ear_retry"
+  | "ear_share"
+  | "ear_challenge_view";
 
 const URL_ =
   process.env.NEXT_PUBLIC_TRACK_URL ?? "https://lenha99--meme-scoring-track.modal.run";
