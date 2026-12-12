@@ -108,16 +108,10 @@ export default function EarGame() {
 
   /* --- 한 문제 ------------------------------------------------------------- */
 
-  const listen = useCallback(async (question: Question) => {
-    const c = cfgRef.current;
-    go("listen");
-    const seq = question.ref !== undefined ? [question.ref, ...question.tones] : question.tones;
-    const end = await playSeq(seq, c.toneS, question.ref !== undefined ? c.gapS + 0.25 : c.gapS, (i) => alive.current && setTone(i));
-    if (!alive.current) return;
-    await new Promise((r) => window.setTimeout(r, Math.max(0, end - performance.now())));
-    if (!alive.current || qRef.current !== question) return;
+  /** 답 시계를 지금부터 remainMs 로 돌린다. 반응 시간도 지금부터 잰다. */
+  const clock = useCallback((question: Question, remainMs: number) => {
     endMs.current = performance.now();
-    deadline.current = endMs.current + timeFor(question.index, c) * 1000;
+    deadline.current = endMs.current + remainMs;
     go("answer");
     const tick = () => {
       if (!alive.current || phaseRef.current !== "answer" || qRef.current !== question) return;
@@ -132,6 +126,18 @@ export default function EarGame() {
     };
     raf.current = requestAnimationFrame(tick);
   }, []);
+
+  const listen = useCallback(async (question: Question) => {
+    const c = cfgRef.current;
+    go("listen");
+    const seq = question.ref !== undefined ? [question.ref, ...question.tones] : question.tones;
+    const end = await playSeq(seq, c.toneS, question.ref !== undefined ? c.gapS + 0.25 : c.gapS, (i) => alive.current && setTone(i));
+    if (!alive.current) return;
+    await new Promise((r) => window.setTimeout(r, Math.max(0, end - performance.now())));
+    if (!alive.current || qRef.current !== question) return;
+    clock(question, timeFor(question.index, c) * 1000);
+  }, [clock]);
+
 
   const ask = useCallback(
     (r: Run) => {
@@ -233,12 +239,15 @@ export default function EarGame() {
     setReplays(1);
     const c = cfgRef.current;
     const seq = question.ref !== undefined ? [question.ref, ...question.tones] : question.tones;
-    // 다시 듣는 동안 시간을 멈춘다 — 귀가 느린 사람을 시간으로 떨어뜨리지 않는다(한 번만).
-    const stopAt = performance.now();
-    const end = await playSeq(seq, c.toneS, c.gapS, (i) => alive.current && setTone(i));
-    const paused = end - stopAt;
-    deadline.current += paused;
-    endMs.current += paused;
+    // 다시 듣는 동안 시계를 세운다 — 귀가 느린 사람을 시간으로 떨어뜨리지 않는다(한 번만).
+    // 듣는 중엔 버튼도 잠근다(listen). 다 들으면 남은 시간 그대로, 반응 시간은 다시 들은 뒤부터.
+    cancelAnimationFrame(raf.current);
+    const remain = Math.max(800, deadline.current - performance.now());
+    go("listen");
+    const end = await playSeq(seq, c.toneS, question.ref !== undefined ? c.gapS + 0.25 : c.gapS, (i) => alive.current && setTone(i));
+    await new Promise((r) => window.setTimeout(r, Math.max(0, end - performance.now())));
+    if (!alive.current || qRef.current !== question) return;
+    clock(question, remain);
   };
 
   /* --- 공유 ---------------------------------------------------------------- */
