@@ -95,15 +95,19 @@ export function PushCheck() {
     }
   };
 
-  const test = async () => {
+  const test = async (later = false) => {
     setBusy(true);
     setMsg(t("보내는 중…", "Sending…"));
     try {
-      const { result, status } = await testPush();
+      const { result, status } = await testPush(true, later);
       const m: Record<string, string> = {
         sent: t(
           "보냈어요! 몇 초 안에 폰 알림 창에 떠야 해요. 안 뜨면: 폰 설정 → 알림 → 크롬(또는 MIMIC 앱) 알림이 켜져 있는지, 방해 금지 모드인지 봐 주세요.",
           "Sent! It should pop up in seconds. If not, check phone notification settings for Chrome/the app and Do Not Disturb.",
+        ),
+        scheduled: t(
+          "15초 뒤에 보내요. 지금 앱을 닫고(홈 화면으로) 화면을 끄고 기다려 보세요. 앱을 다시 열어야만 뜬다면: 폰 설정 → 배터리 → 백그라운드 사용 제한에서 크롬(또는 MIMIC 앱)을 '절전 안 함/제한 없음'으로 바꿔 주세요.",
+          "Sending in 15s. Close the app and lock your screen now. If it only shows up when you reopen the app, set Chrome (or the app) to 'Unrestricted' in battery settings.",
         ),
         off: t("이 기기는 알림이 꺼져 있어요.", "Alerts are off on this device."),
         "not-saved": t("서버에 이 기기 연결이 저장이 안 돼 있어요. '알림 켜기'를 다시 눌러 주세요.", "Not registered on the server. Tap 'Turn on' again."),
@@ -152,9 +156,14 @@ export function PushCheck() {
         </button>
       )}
       {ready && (
-        <button type="button" className={styles.primary} onClick={() => void test()} disabled={busy}>
-          {t("🔔 테스트 알림 보내기", "🔔 Send a test alert")}
-        </button>
+        <>
+          <button type="button" className={styles.primary} onClick={() => void test()} disabled={busy}>
+            {t("🔔 테스트 알림 보내기", "🔔 Send a test alert")}
+          </button>
+          <button type="button" className={styles.toggle} onClick={() => void test(true)} disabled={busy}>
+            {t("📴 앱 닫고 받아 보기 (15초 뒤)", "📴 Test with the app closed (in 15s)")}
+          </button>
+        </>
       )}
     </section>
   );

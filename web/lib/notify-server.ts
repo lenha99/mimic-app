@@ -57,9 +57,12 @@ export async function pushTo(subs: Sub[], payload: PushPayload, service: Service
   await Promise.all(
     subs.map(async (s) => {
       try {
+        // urgency high(12/14) — normal 은 안드로이드가 화면 꺼진 절전(Doze) 동안 쥐고 있다가 폰을 깨우거나
+        // 크롬을 열 때 한꺼번에 준다. "앱을 열어야 그때서야 알림이 뜬다"의 원인. 테스트 알림만 high 라 잘 왔다.
+        // 우리는 키당 한 번·밤엔 안 보내서 자주 깨울 일이 없다.
         await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, {
-          TTL: 6 * 3600,
-          urgency: "normal",
+          TTL: 24 * 3600,
+          urgency: "high",
         });
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode;
@@ -75,12 +78,16 @@ export async function pushTo(subs: Sub[], payload: PushPayload, service: Service
  * 테스트 푸시 한 통 — 조용한 시간·빈도 제한 없이 바로. 결과(상태 코드)를 그대로 돌려줘서
  * 폰에서 "왜 안 오지"를 바로 가린다(/api/push/test).
  */
-export async function pushTest(s: Sub): Promise<{ ok: boolean; status: number | null; detail?: string; noKeys?: boolean }> {
+export async function pushTest(s: Sub, closed = false): Promise<{ ok: boolean; status: number | null; detail?: string; noKeys?: boolean }> {
   if (!ready()) return { ok: false, status: null, noKeys: true };
   try {
     const r = await webpush.sendNotification(
       { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-      JSON.stringify({ title: "🔔 MIMIC 알림 테스트", body: "이게 보이면 알림이 잘 와요!", url: "/notifications", tag: "test" }),
+      JSON.stringify(
+        closed
+          ? { title: "📴 앱 닫고 받기 성공!", body: "앱을 안 열어도 알림이 잘 와요.", url: "/notifications", tag: "test" }
+          : { title: "🔔 MIMIC 알림 테스트", body: "이게 보이면 알림이 잘 와요!", url: "/notifications", tag: "test" },
+      ),
       { TTL: 600, urgency: "high" },
     );
     return { ok: true, status: r.statusCode };

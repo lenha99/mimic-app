@@ -17,7 +17,6 @@ export async function RelayHomeCard() {
     <Link href="/relay" className={s.homeCard} data-tour="home-relay">
       <span className={s.homeHead}>
         <b>🎬 {t("릴레이 더빙", "Relay Dubbing")}</b>
-        <span className={s.homeNew}>NEW</span>
       </span>
       <span className={s.muted}>
         {t("한 줄만 녹음하면 여러 사람 목소리로 장면이 완성돼요. 3일 뒤 개봉!", "Record one line — a scene in many voices. Premieres in 3 days!")}
