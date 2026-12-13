@@ -154,7 +154,6 @@ function PlayNow({ lines, t }: { lines: number; t: (ko: string, en: string) => s
             <b>{t("애니 명대사 외치기", "Anime line shout")}</b>
             <small>{t("심장을 바쳐라! · 혼자 러시 · 별 모으기 · 친구에게 도전장", "Solo rush · collect stars · challenge friends")}</small>
           </span>
-          <i className={home.tileNew}>NEW</i>
         </Link>
         <Link href="/ear" className={`${home.tile} ${home.tileVoice}`} data-tour="home-ear">
           <span className={home.tileEmoji} aria-hidden="true">
@@ -164,6 +163,7 @@ function PlayNow({ lines, t }: { lines: number; t: (ko: string, en: string) => s
             <b>{t("음감 게임", "Ear Game")}</b>
             <small>{t("듣고 탭만 · 마이크 X", "Listen & tap · no mic")}</small>
           </span>
+          <i className={home.tileNew}>NEW</i>
         </Link>
         <Link href="/voice" className={`${home.tile} ${home.tileVoice}`} data-tour="home-voice">
           <span className={home.tileEmoji} aria-hidden="true">

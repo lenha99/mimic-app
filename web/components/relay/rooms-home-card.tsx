@@ -11,7 +11,6 @@ export async function RoomsHomeCard() {
     <Link href="/relay?tab=rooms" className={s.homeCard} data-tour="home-rooms">
       <span className={s.homeHead}>
         <b>👯 {t("온라인으로 같이 연습해요", "Practice together online")}</b>
-        <span className={s.homeNew}>NEW</span>
       </span>
       <span className={s.muted}>
         {t(
