@@ -461,3 +461,37 @@ export function effortBadge(before: EarStats, after: EarStats, lang: "ko" | "en"
   if (before.first !== null && after.plays >= 3 && (after.last ?? 0) >= before.first * 2) return t("📈 첫 판보다 2배", "📈 2× your first run");
   return null;
 }
+
+/* --- 랭킹 검증 (서버) ------------------------------------------------------ */
+
+/** 이보다 빨리 맞힌 건 사람 손이 아니다(소리가 끝난 뒤부터 잰 반응 시간). */
+export const MIN_HUMAN_MS = 60;
+export const MAX_LOG = 400;
+
+/**
+ * 브라우저가 보낸 문제 기록으로 판을 처음부터 다시 돌린다 — 점수는 믿지 않고 여기서 나온 값만 랭킹에 올린다.
+ * 같은 시드면 같은 문제가 나오므로 종류(type)·칸(level)이 실제 진행과 맞는지도 본다.
+ * 목숨이 다 떨어진 뒤의 기록은 이어하기(한 번)로만 인정한다. 안 맞으면 null.
+ */
+export function replayLog(seed: number, log: unknown, cfg: EarConfig = EAR_DEFAULTS): Run | null {
+  if (!Number.isInteger(seed) || seed <= 0 || !Array.isArray(log) || log.length === 0 || log.length > MAX_LOG) return null;
+  let run = newRun(seed, cfg);
+  let continued = false;
+  for (const row of log) {
+    if (!Array.isArray(row) || row.length !== 4) return null;
+    const [ty, lv, ok, ms] = row as unknown[];
+    if (typeof ty !== "string" || typeof lv !== "number" || (ok !== 0 && ok !== 1) || typeof ms !== "number") return null;
+    if (run.lives <= 0) {
+      if (continued) return null;
+      continued = true;
+      run = { ...run, lives: 1 };
+    }
+    const q = makeQuestion(seed, run.index, run.level, cfg);
+    if (q.type[0] !== ty || q.level !== lv) return null;
+    if (ok === 1 && ms < MIN_HUMAN_MS) return null;
+    if (ok === 0 && ms !== -1 && ms < 0) return null;
+    const pick = ok === 1 ? q.answer : ms === -1 ? null : `~${q.answer}`;
+    run = answer(run, q, pick, ms === -1 ? null : ms, cfg).run;
+  }
+  return run;
+}

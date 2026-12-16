@@ -440,6 +440,12 @@ export interface Database {
         Update: { owner?: string };
         Relationships: [];
       };
+      ear_scores: {
+        Row: { week: string; owner: string; score: number; title: string; name: string; combo: number; plays: number; updated_at: string };
+        Insert: { week: string; owner: string; score: number; title?: string; name?: string; combo?: number; plays?: number };
+        Update: { name?: string };
+        Relationships: [];
+      };
       voice_dex: {
         Row: { owner: string; type_id: string; first_at: string };
         Insert: { owner: string; type_id: string; first_at?: string };
@@ -772,6 +778,10 @@ export interface Database {
       };
     };
     Functions: {
+      ear_submit: {
+        Args: { p_owner: string; p_week: string; p_score: number; p_title: string; p_name: string; p_combo: number };
+        Returns: undefined;
+      };
       relay_bump_listen: {
         Args: { p_scene: string };
         Returns: undefined;
