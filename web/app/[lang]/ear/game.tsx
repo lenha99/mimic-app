@@ -33,10 +33,13 @@ import { playSeq, sfx, unlockAudio } from "@/lib/ear-audio";
 import { track } from "@/lib/track";
 import styles from "./ear.module.css";
 
-type Phase = "intro" | "listen" | "answer" | "feedback" | "over";
+type Phase = "intro" | "listen" | "answer" | "feedback" | "continue" | "over";
 type Feedback = { ok: boolean; points: number; text: string; pick: string | null };
 type Vs = { score: number; name: string; seed: number };
 type Result = { run: Run; before: EarStats; after: EarStats };
+
+/** 이어하기 — 목숨이 다 떨어지면 한 판에 한 번, 도전장을 보내면 ❤️ 하나로 이어 간다. 생각할 시간은 이만큼. */
+const CONTINUE_S = 8;
 
 const TYPE_TITLE: Record<Question["type"], [string, string]> = {
   high: ["더 높은 소리는?", "Which one is higher?"],
@@ -65,6 +68,8 @@ export default function EarGame() {
   const [result, setResult] = useState<Result | null>(null);
   const [passedVs, setPassedVs] = useState(false);
   const [replays, setReplays] = useState(0);
+  const [cdLeft, setCdLeft] = useState(CONTINUE_S); // 이어하기 남은 초
+  const [sharing, setSharing] = useState(false);
 
   const endMs = useRef(0);
   const deadline = useRef(0);
@@ -76,6 +81,8 @@ export default function EarGame() {
   const cfgRef = useRef(cfg);
   /** 시간 초과 때 부를 답 처리 — listen 이 pick 보다 먼저 만들어져서 ref 로 잇는다. */
   const pickRef = useRef<(id: string | null) => Promise<void>>(async () => {});
+  /** 이번 판에 이어하기를 썼나(한 판에 한 번) */
+  const continued = useRef(false);
   useEffect(() => {
     cfgRef.current = cfg;
   }, [cfg]);
@@ -161,6 +168,7 @@ export default function EarGame() {
     setRun(r);
     setResult(null);
     setPassedVs(false);
+    continued.current = false;
     if (!tune) track(result ? "ear_retry" : "ear_start", { via: vs && s === vs.seed ? "vs" : "solo" });
     window.setTimeout(() => ask(r), 350);
   };
@@ -224,10 +232,18 @@ export default function EarGame() {
         await new Promise((res) => window.setTimeout(res, Math.max(0, end - performance.now()) + 450));
       }
       if (!alive.current) return;
-      if (out.run.lives <= 0) finish(out.run);
-      else ask(out.run);
+      if (out.run.lives <= 0) {
+        // 첫 탈락이면 끝내기 전에 한 번 붙잡는다. 맞힌 게 하나도 없으면 아까울 것도 없다.
+        if (!tune && !continued.current && out.run.correct > 0) {
+          setCdLeft(CONTINUE_S);
+          go("continue");
+          void sfx("bad");
+          buzz(120);
+          track("ear_continue_open", { via: String(out.run.score) });
+        } else finish(out.run);
+      } else ask(out.run);
     },
-    [ask, finish, passedVs, showToast, t, vs],
+    [ask, finish, passedVs, showToast, t, tune, vs],
   );
   useEffect(() => {
     pickRef.current = pick;
@@ -248,6 +264,73 @@ export default function EarGame() {
     await new Promise((r) => window.setTimeout(r, Math.max(0, end - performance.now())));
     if (!alive.current || qRef.current !== question) return;
     clock(question, remain);
+  };
+
+  /* --- 이어하기 ------------------------------------------------------------- */
+
+  // 초읽기 — 공유 시트가 떠 있는 동안은 멈춘다(카톡 고르는 사이에 끝나 버리면 억울하다).
+  useEffect(() => {
+    if (phase !== "continue" || sharing) return;
+    const t0 = performance.now();
+    const from = cdLeft;
+    const id = window.setInterval(() => {
+      const left = Math.max(0, from - (performance.now() - t0) / 1000);
+      setCdLeft(left);
+      if (left <= 0) {
+        window.clearInterval(id);
+        const r = runRef.current;
+        track("ear_continue_skip", { via: "timeout" });
+        if (r) finish(r);
+      }
+    }, 100);
+    return () => window.clearInterval(id);
+    // cdLeft 는 시작값으로만 쓴다 — 매 틱마다 다시 걸면 안 된다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, sharing, finish]);
+
+  const challengeUrl = (r: Run) => {
+    const title = titleFor(r.finest);
+    const query = cardQuery(
+      { score: r.score, title: title.id, combo: r.bestCombo, seed: r.seed, name: viewer?.nickname ?? "", lang },
+      clientId().slice(0, 12),
+    );
+    return { url: `${location.origin}/ear/c?${query}`, title };
+  };
+
+  const revive = async () => {
+    const r = runRef.current;
+    if (!r || phaseRef.current !== "continue" || sharing) return;
+    const { url, title } = challengeUrl(r);
+    const text = t(
+      `${title.emoji} 음감 게임 ${r.score.toLocaleString()}점에서 ❤️ 다 털림… 같은 문제로 나보다 오래 버텨 봐!`,
+      `${title.emoji} Ear Game: out of ❤️ at ${r.score.toLocaleString()}… Same questions — outlast me!`,
+    );
+    setSharing(true);
+    const how = await shareLink(url, text);
+    setSharing(false);
+    if (!alive.current || phaseRef.current !== "continue") return;
+    if (how === "failed") {
+      // 공유 시트를 닫았다 — 남은 시간 그대로 다시 고르게.
+      showToast(t("도전장을 보내야 이어할 수 있어요", "Send the challenge to keep going"));
+      return;
+    }
+    continued.current = true;
+    track("ear_continue", { via: how });
+    track("ear_share", { via: "continue" });
+    const next: Run = { ...r, lives: 1 };
+    runRef.current = next;
+    setRun(next);
+    void sfx("life");
+    buzz(20);
+    showToast(how === "copied" ? t("❤️ 부활! 링크 복사됨 — 단톡방에 붙여 넣어요", "❤️ Revived! Link copied — paste it in a chat") : t("❤️ 부활! 이어서 가요", "❤️ Revived! Keep going"));
+    window.setTimeout(() => alive.current && ask(next), 700);
+  };
+
+  const giveUp = () => {
+    const r = runRef.current;
+    if (!r || phaseRef.current !== "continue") return;
+    track("ear_continue_skip", { via: "tap" });
+    finish(r);
   };
 
   /* --- 공유 ---------------------------------------------------------------- */
@@ -308,6 +391,21 @@ export default function EarGame() {
         {tune && <TunePanel cfg={cfg} onChange={setCfg} />}
         {toast}
       </main>
+    );
+  }
+
+  if (phase === "continue" && run) {
+    return (
+      <ContinueView
+        run={run}
+        left={cdLeft}
+        sharing={sharing}
+        vsLeft={vs && run.seed === vs.seed ? vs.score - run.score : null}
+        vsName={vs?.name ?? ""}
+        onRevive={() => void revive()}
+        onGiveUp={giveUp}
+        toast={toast}
+      />
     );
   }
 
@@ -406,6 +504,71 @@ export default function EarGame() {
           {q.type} · {t("칸", "lv")} {q.level} · {q.cents}¢ · {t("제한", "limit")} {timeFor(q.index, cfg).toFixed(1)}s · {t("정답", "ans")} {q.answer}
         </p>
       )}
+      {toast}
+    </main>
+  );
+}
+
+/* --- 이어하기 화면 ------------------------------------------------------- */
+
+function ContinueView({
+  run,
+  left,
+  sharing,
+  vsLeft,
+  vsName,
+  onRevive,
+  onGiveUp,
+  toast,
+}: {
+  run: Run;
+  left: number;
+  sharing: boolean;
+  vsLeft: number | null;
+  vsName: string;
+  onRevive: () => void;
+  onGiveUp: () => void;
+  toast: React.ReactNode;
+}) {
+  const t = useT();
+  const sec = Math.ceil(left);
+  const urgent = left <= 3;
+  const best = typeof window !== "undefined" ? loadStats().best : 0;
+  const toBest = best > run.score ? best - run.score : 0;
+  return (
+    <main className={`shell ${styles.page} ${styles.cont} ${urgent ? styles.contUrgent : ""}`}>
+      <section className={styles.contBox} aria-live="polite">
+        <p className={styles.contKicker}>💔 {t("목숨이 다 떨어졌어요", "Out of lives")}</p>
+        <div className={styles.ring} style={{ "--p": `${(left / CONTINUE_S) * 100}%` } as React.CSSProperties}>
+          <div className={styles.ringInner}>
+            <Coco mood="think" size={84} />
+            <b key={sec} className={styles.ringNum}>
+              {sharing ? "⏸" : sec}
+            </b>
+          </div>
+        </div>
+        <p className={styles.contScore}>
+          {t("지금", "Now")} <b>{run.score.toLocaleString()}</b>
+          {t("점", " pts")}
+        </p>
+        <p className={styles.contWhy}>
+          {vsLeft !== null && vsLeft > 0
+            ? t(`⚔️ ${vsName || "친구"} 기록까지 ${vsLeft.toLocaleString()}점 남았어요`, `⚔️ ${vsLeft.toLocaleString()} to beat ${vsName || "your friend"}`)
+            : toBest > 0
+              ? t(`🏆 내 최고 기록까지 ${toBest.toLocaleString()}점`, `🏆 ${toBest.toLocaleString()} to your best`)
+              : run.combo > 0 || run.bestCombo >= 3
+                ? t(`🔥 최고 콤보 ${run.bestCombo} — 여기서 끝내긴 아까워요`, `🔥 Best combo ${run.bestCombo} — too good to stop`)
+                : t("여기서 끝내긴 아까워요", "Too good to stop here")}
+        </p>
+        <button type="button" className={styles.revive} onClick={onRevive} disabled={sharing} autoFocus>
+          <span>⚔️ {t("도전장 보내고 이어하기", "Send a challenge & continue")}</span>
+          <small>❤️ +1 · {t("한 판에 한 번", "once per run")}</small>
+        </button>
+        <button type="button" className={styles.giveUp} onClick={onGiveUp} disabled={sharing}>
+          {t("그만하고 결과 보기", "No thanks, show results")}
+        </button>
+        <p className={styles.hint}>{t("친구는 지금 이 판과 똑같은 문제를 받아요", "Your friend gets these exact questions")}</p>
+      </section>
       {toast}
     </main>
   );

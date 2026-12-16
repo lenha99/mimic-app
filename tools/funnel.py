@@ -54,6 +54,15 @@ FUNNELS = [
         ("ear_end", "한 판 끝", None),
         ("ear_retry", "한 판 더", None),
     ]),
+    ("음감 게임 · 이어하기", [
+        ("ear_continue_open", "목숨 다 떨어짐", None),
+        ("ear_continue", "도전장 보내고 이어함", None),
+    ]),
+    ("릴스에서 옴", [
+        ("arrive_ig", "들어옴(/go·홈)", None),
+        ("ear_start", "음감 게임 시작", None),
+        ("ear_end", "한 판 끝", None),
+    ]),
     ("애니 명대사", [
         ("anime_view", "들어옴", None),
         ("anime_take", "외침", None),

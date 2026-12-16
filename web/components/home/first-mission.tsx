@@ -14,6 +14,7 @@ import { LoungeLine } from "@/components/lounge";
 import { syllables } from "@/lib/practice";
 import { voiceTypeOf, type VoiceType } from "@/lib/scorecard";
 import { newTakeId, saveTake } from "@/lib/take-store";
+import { arrival } from "@/lib/arrival";
 import { track } from "@/lib/track";
 import { analyzeBlob } from "@/lib/voice-analysis";
 import { currentWeek, displayName, freeWeek, isLive, writeMine } from "@/lib/weekly";
@@ -66,6 +67,8 @@ export function FirstMission({ voices, scriptId, line }: { voices: MissionVoice[
   useEffect(() => {
     // 처음 온 사람만. 예전 인사나 홈 사용법을 이미 본 사람(다녀간 사람)에겐 안 띄운다.
     if (seen("tip_mission") || seen("tip_welcome") || seen("tour_home")) return;
+    // 릴스에서 온 사람은 녹음하러 온 게 아니다 — 시트로 가리지 않고 홈 위 "바로 해 보기"(ReelsWelcome)로.
+    if (arrival() === "ig") return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setOpen(true);
     track("mission_open", { via: voices.length ? "listen" : "record" });

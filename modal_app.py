@@ -510,7 +510,9 @@ WEEKLY = ("weekly_view", "weekly_play", "weekly_like", "enter_open", "weekly_ent
           # 승급전 (web/lib/track.ts 와 같은 목록)
           "exam_start", "exam_pass", "exam_fail",
           # 음감 챌린지 (web/lib/track.ts 와 같은 목록) — ear_end 의 meme_id 에 "점수.맞힘.문제수.최고칸.최고콤보"
-          "ear_view", "ear_start", "ear_end", "ear_retry", "ear_share", "ear_challenge_view")
+          "ear_view", "ear_start", "ear_end", "ear_retry", "ear_share", "ear_challenge_view",
+          # 이어하기 · 릴스 유입 (12/16)
+          "ear_continue_open", "ear_continue", "ear_continue_skip", "arrive_ig")
 
 
 @app.function(image=slim_image, volumes={REF_DIR: volume})

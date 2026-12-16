@@ -1,0 +1,118 @@
+.wrap {
+  margin: 6px 0 14px;
+  padding: 14px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 201, 60, 0.4);
+  background:
+    radial-gradient(90% 120% at 100% 0%, rgba(255, 201, 60, 0.18), transparent 60%),
+    var(--panel);
+  animation: rise 0.35s ease-out both;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.head p {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.head b {
+  font-size: 17px;
+  font-weight: 900;
+  word-break: keep-all;
+}
+
+.head small {
+  font-size: 12px;
+  color: var(--ash);
+}
+
+.main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--volt);
+  color: var(--on-accent);
+  text-decoration: none;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+  transition: transform 0.08s;
+}
+
+.main:active {
+  transform: translateY(3px);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+}
+
+.main > span:first-child {
+  font-size: 30px;
+}
+
+.main > span:nth-child(2) {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+
+.main b {
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.main small {
+  font-size: 12px;
+  opacity: 0.75;
+  word-break: keep-all;
+}
+
+.main i {
+  font-style: normal;
+  font-size: 18px;
+  animation: nudge 1.2s ease-in-out infinite;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sub {
+  padding: 12px 10px;
+  border-radius: 14px;
+  background: var(--panel-hi);
+  color: var(--white);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  word-break: keep-all;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes nudge {
+  50% {
+    transform: translateX(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrap,
+  .main i {
+    animation: none;
+  }
+}

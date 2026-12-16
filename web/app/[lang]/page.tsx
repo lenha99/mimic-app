@@ -18,6 +18,7 @@ import { galleryEntries, getBoard, liveWeek } from "@/lib/weekly-server";
 import { perPerson } from "@/lib/per-person";
 import { HomePick } from "@/components/home/home-pick";
 import { FirstMission } from "@/components/home/first-mission";
+import { ReelsWelcome } from "@/components/home/reels-welcome";
 import { ScreenTour } from "@/components/onboarding/tours";
 import { TourHelp } from "@/components/onboarding/tour";
 import { LangSwitch } from "@/components/lang";
@@ -68,6 +69,9 @@ export default async function Home() {
       <TopBar>
         <TourHelp id="home" welcome short />
       </TopBar>
+
+      {/* 릴스에서 온 사람만 — 첫 미션 시트 대신 바로 노는 길(lib/arrival). */}
+      <ReelsWelcome />
 
       {/* 올라온 목소리 — 인스타 스토리처럼. 주를 넘어 쌓인 것까지(월요일에 비지 않게). 맨 앞은 "+ 내 목소리".
           한 사람당 최신 2개까지 — 한 사람이 열 개를 올려도 동그라미를 덮지 않게(11/7). */}
