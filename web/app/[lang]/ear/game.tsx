@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Coco, type CocoMood } from "@/components/brand/coco";
 import { useLang, useT } from "@/components/lang";
 import { useViewer } from "@/components/viewer";
@@ -31,7 +31,7 @@ import {
 } from "@/lib/ear";
 import { playSeq, sfx, unlockAudio } from "@/lib/ear-audio";
 import { track } from "@/lib/track";
-import { liveRank, loadRankName, type Board } from "@/lib/ear-rank";
+import { decidePop, liveRank, loadRankName, newPopState, type Board, type RankPop } from "@/lib/ear-rank";
 import { IntroRank, NextTitle, RankCard, loadBoard, submitRun, type Submitted } from "./rank-card";
 import styles from "./ear.module.css";
 
@@ -77,8 +77,8 @@ export default function EarGame() {
   /** 이번 주 랭킹 — 처음 들어올 때 한 번. 판 도중 "지금 몇 등"과 추월 알림에 쓴다. 표가 없으면 null(랭킹만 숨김). */
   const [board, setBoard] = useState<Board | null>(null);
   const [submitted, setSubmitted] = useState<Submitted | null>(null);
-  const [passed, setPassed] = useState<{ n: number; rank: number; name: string } | null>(null);
-  const lastRank = useRef<number | null>(null);
+  const [pop2, setPop2] = useState<(RankPop & { n: number }) | null>(null);
+  const popState = useRef(newPopState());
 
   const endMs = useRef(0);
   const deadline = useRef(0);
@@ -179,8 +179,8 @@ export default function EarGame() {
     setResult(null);
     setPassedVs(false);
     continued.current = false;
-    lastRank.current = null;
-    setPassed(null);
+    popState.current = newPopState();
+    setPop2(null);
     setSubmitted(null);
     if (!tune) track(result ? "ear_retry" : "ear_start", { via: vs && s === vs.seed ? "vs" : "solo" });
     window.setTimeout(() => ask(r), 350);
@@ -221,17 +221,13 @@ export default function EarGame() {
       if (out.ok) {
         text = out.feverOn ? t("🔥 FEVER! 점수 2배", "🔥 FEVER! Double points") : out.lifeBack ? t("❤️ 목숨 회복!", "❤️ Extra life!") : t("딩!", "Ding!");
         void sfx(out.feverOn ? "fever" : out.lifeBack ? "life" : "ok", out.run.combo);
-        // 판 도중 추월 — 이번 주 다른 사람 기록을 넘을 때마다 그 사람 이름이 뜬다.
+        // 판 도중 순위 말풍선 — 드물게(lib/ear-rank decidePop). 숫자 칩은 LiveRank 가 조용히 바꾼다.
         if (board?.others?.length) {
-          const now = liveRank(board.others, out.run.score);
-          const was = lastRank.current ?? liveRank(board.others, r.score);
-          lastRank.current = now;
-          if (now < was) {
-            const name = board.others[now - 1]?.[1] ?? "";
-            setPassed({ n: out.run.index, rank: now, name });
-            buzz(25);
+          const p = decidePop(popState.current, board.others, r.score, out.run.score, board.me?.score ?? 0, performance.now());
+          if (p) {
             const n = out.run.index;
-            window.setTimeout(() => alive.current && setPassed((p) => (p && p.n === n ? null : p)), 2200);
+            setPop2({ ...p, n });
+            window.setTimeout(() => alive.current && setPop2((x) => (x && x.n === n ? null : x)), 1800);
           }
         }
         buzz(15);
@@ -340,13 +336,23 @@ export default function EarGame() {
       `${title.emoji} 음감 게임 ${r.score.toLocaleString()}점에서 ❤️ 다 털림… 같은 문제로 나보다 오래 버텨 봐!`,
       `${title.emoji} Ear Game: out of ❤️ at ${r.score.toLocaleString()}… Same questions — outlast me!`,
     );
+    // 이어하기는 "보내기 창에서 카톡 등을 골라 보냈다"만 인정한다(12/17) — 링크 복사로는 안 된다.
+    // 웹은 실제로 전송됐는지까지는 알 수 없다. 보내기 창에서 앱을 고르고 끝냈을 때(share 가 성공으로 끝남)를 보낸 것으로 본다.
+    if (typeof navigator.share !== "function") {
+      showToast(t("이 브라우저는 보내기 창이 안 열려요 — 폰에서 하면 이어할 수 있어요", "This browser can't open the share sheet — try on your phone"));
+      return;
+    }
     setSharing(true);
-    const how = await shareLink(url, text);
+    let how: "shared" | "failed" = "failed";
+    try {
+      await navigator.share({ title: "MIMIC", text, url });
+      how = "shared";
+    } catch {}
     setSharing(false);
     if (!alive.current || phaseRef.current !== "continue") return;
     if (how === "failed") {
-      // 공유 시트를 닫았다 — 남은 시간 그대로 다시 고르게.
-      showToast(t("도전장을 보내야 이어할 수 있어요", "Send the challenge to keep going"));
+      // 보내기 창을 닫았다 — 남은 시간 그대로 다시 고르게.
+      showToast(t("카톡 등으로 도전장을 보내야 이어할 수 있어요", "Send the challenge (e.g. via a messenger) to keep going"));
       return;
     }
     continued.current = true;
@@ -358,7 +364,6 @@ export default function EarGame() {
     void sfx("life");
     buzz(20);
     setRevived(true);
-    if (how === "copied") showToast(t("링크 복사됨 — 단톡방에 붙여 넣어요", "Link copied — paste it in a chat"));
   };
 
   const resume = () => {
@@ -484,17 +489,7 @@ export default function EarGame() {
         <span className={styles.score}>{run.score.toLocaleString()}</span>
         <span className={styles.combo}>{isFever ? `🔥 FEVER ×2 · ${run.combo}` : run.combo >= 2 ? `${run.combo} COMBO` : ""}</span>
       </header>
-      {board?.others && board.others.length > 0 && (
-        <p className={styles.live} aria-live="polite">
-          {passed ? (
-            <b key={passed.n} className={styles.livePass}>
-              ↑ {t(`${passed.rank}등!`, `#${passed.rank}!`)} {passed.name && t(`${passed.name} 추월`, `passed ${passed.name}`)}
-            </b>
-          ) : (
-            <span>🏆 {t(`지금 이번 주 ${liveRank(board.others, run.score)}등`, `Now #${liveRank(board.others, run.score)} this week`)}</span>
-          )}
-        </p>
-      )}
+      {board?.others && board.others.length > 0 && <LiveRank others={board.others} score={run.score} pop={pop2} />}
 
       <div className={styles.meter} aria-label={t("귀 레벨", "Ear level")}>
         <span>{t("귀 레벨", "Ear level")}</span>
@@ -567,6 +562,47 @@ export default function EarGame() {
     </main>
   );
 }
+
+/* --- 판 도중 순위 칩 ------------------------------------------------------ */
+
+/**
+ * 답 시계 때문에 게임 화면은 1초에 수십 번 다시 그려진다 — 칩은 memo 로 점수·말풍선이 바뀔 때만 그린다.
+ * 순위가 오르면 숫자만 톡(▲), 이정표일 때만 같은 자리에서 말풍선. 자리를 미리 잡아 화면이 밀리지 않는다.
+ */
+const LiveRank = memo(function LiveRank({ others, score, pop }: { others: [number, string][]; score: number; pop: (RankPop & { n: number }) | null }) {
+  const t = useT();
+  // 점수는 오르기만 하니 순위는 바뀌면 늘 오른 것 — 숫자에 key 를 걸어 바뀔 때만 톡.
+  const rank = useMemo(() => liveRank(others, score), [others, score]);
+  const msg = pop
+    ? pop.kind === "no1"
+      ? t("👑 이번 주 1등!", "👑 #1 this week!")
+      : pop.kind === "top3"
+        ? t(`🥉 TOP 3 진입 · ${pop.rank}등`, `🥉 Top 3 · #${pop.rank}`)
+        : pop.kind === "top10"
+          ? t(`🔟 TOP 10 진입 · ${pop.rank}등`, `🔟 Top 10 · #${pop.rank}`)
+          : pop.kind === "best"
+            ? t("🔥 내 이번 주 기록 돌파", "🔥 New weekly best")
+            : pop.name
+              ? t(`↑ ${pop.name} 추월 · ${pop.rank}등`, `↑ Passed ${pop.name} · #${pop.rank}`)
+              : t(`↑ ${pop.rank}등`, `↑ #${pop.rank}`)
+    : null;
+  return (
+    <p className={styles.live} aria-live="polite">
+      {msg ? (
+        <b key={pop!.n} className={styles.livePass}>
+          {msg}
+        </b>
+      ) : (
+        <span>
+          🏆 {t("이번 주", "This week")}{" "}
+          <b key={rank} className={styles.rankTick}>
+            {t(`${rank}등`, `#${rank}`)}
+          </b>
+        </span>
+      )}
+    </p>
+  );
+});
 
 /* --- 이어하기 화면 ------------------------------------------------------- */
 
@@ -651,7 +687,7 @@ function ContinueView({
         </p>
         <button type="button" className={styles.revive} onClick={onRevive} disabled={sharing} autoFocus>
           <span>⚔️ {t("도전장 보내고 이어하기", "Send a challenge & continue")}</span>
-          <small>❤️ +1 · {t("한 판에 한 번", "once per run")}</small>
+          <small>❤️ +1 · {t("카톡·DM 등으로 보내면 · 한 판에 한 번", "send via any messenger · once per run")}</small>
         </button>
         <button type="button" className={styles.giveUp} onClick={onGiveUp} disabled={sharing}>
           {t("그만하고 결과 보기", "No thanks, show results")}
