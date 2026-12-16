@@ -68,9 +68,15 @@ export function ranked<T extends { score: number }>(sorted: T[]): (T & { rank: n
 
 /** 판 도중: 지금 점수면 이번 주 몇 등인가(나를 뺀 사람들 기준). */
 export function liveRank(others: [number, string][], score: number): number {
-  let n = 0;
-  for (const [s] of others) if (s > score) n++;
-  return n + 1;
+  // others 는 높은 순 — 이분 탐색(답마다 불러도 가볍게).
+  let lo = 0;
+  let hi = others.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (others[mid][0] > score) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo + 1;
 }
 
 /** 상위 % — 사람이 적으면 null. 1등도 "상위 1%" 이상으로는 안 올린다. */
@@ -100,4 +106,49 @@ export function saveRankName(name: string): void {
 export function cleanName(raw: unknown): string {
   if (typeof raw !== "string") return "";
   return raw.replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 12);
+}
+
+/* --- 판 도중 순위 알림 ----------------------------------------------------- */
+
+/**
+ * 판 도중 순위 알림을 언제 띄울지(12/17). 숫자는 늘 조용히 바뀌고(▲ 한 번 톡), 말풍선은 드물게:
+ *  - 이 판 첫 추월 한 번("○○ 추월")
+ *  - 이정표마다 한 번: 내 이번 주 최고 돌파 · TOP 10 진입(15명 이상일 때) · TOP 3 · 1등
+ *  - 말풍선끼리는 최소 COOLDOWN_MS, 한 판에 최대 MAX_POPS 번 — 1등은 쿨다운을 무시한다
+ * 매 답마다 부르는 순수 함수다. 화면은 결과가 있을 때만 다시 그린다.
+ */
+export type RankPop = { kind: "first" | "best" | "top10" | "top3" | "no1"; rank: number; name: string };
+export type RankPopState = { pops: number; lastAt: number; done: Set<RankPop["kind"]> };
+
+export const POP_COOLDOWN_MS = 7000;
+export const MAX_POPS = 4;
+
+export const newPopState = (): RankPopState => ({ pops: 0, lastAt: -Infinity, done: new Set() });
+
+export function decidePop(
+  st: RankPopState,
+  others: [number, string][],
+  before: number,
+  after: number,
+  myBest: number,
+  now: number,
+): RankPop | null {
+  if (after <= before || st.pops >= MAX_POPS) return null;
+  const was = liveRank(others, before);
+  const rank = liveRank(others, after);
+  const name = rank <= others.length ? (others[rank - 1]?.[1] ?? "") : "";
+  // 우선순위: 1등 > TOP3 > 최고 돌파 > TOP10 > 첫 추월
+  const cands: RankPop["kind"][] = [];
+  if (rank === 1 && was > 1) cands.push("no1");
+  if (rank <= 3 && was > 3 && others.length >= 4) cands.push("top3");
+  if (myBest > 0 && after > myBest && before <= myBest) cands.push("best");
+  if (rank <= 10 && was > 10 && others.length >= 15) cands.push("top10");
+  if (rank < was) cands.push("first");
+  const kind = cands.find((k) => !st.done.has(k));
+  if (!kind) return null;
+  if (kind !== "no1" && now - st.lastAt < POP_COOLDOWN_MS) return null;
+  st.done.add(kind);
+  st.pops += 1;
+  st.lastAt = now;
+  return { kind, rank, name };
 }
