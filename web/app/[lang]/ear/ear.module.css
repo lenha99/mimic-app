@@ -536,3 +536,182 @@
   margin: 6px 6px 0 0;
   padding: 6px 12px;
 }
+
+/* --- 이어하기 (목숨이 다 떨어졌을 때, 한 판에 한 번) --- */
+.cont {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(80% 60% at 50% 30%, rgba(255, 122, 69, 0.16), transparent 70%);
+}
+
+.contUrgent {
+  animation: pulseBg 0.5s ease-in-out infinite alternate;
+}
+
+.contBox {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+  animation: contIn 0.3s ease-out both;
+}
+
+.contKicker {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--pink);
+}
+
+.ring {
+  --p: 100%;
+  width: 176px;
+  height: 176px;
+  border-radius: 50%;
+  padding: 8px;
+  background: conic-gradient(var(--pink) var(--p), var(--panel-hi) 0);
+  transition: background 0.1s linear;
+}
+
+.contUrgent .ring {
+  animation: shake 0.35s ease-in-out infinite;
+}
+
+.ringInner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--stage);
+  display: grid;
+  place-items: center;
+}
+
+.ringNum {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  min-width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--pink);
+  color: var(--on-accent);
+  font-size: 24px;
+  font-weight: 900;
+  animation: tickPop 0.3s ease-out;
+}
+
+.contScore {
+  margin: 0;
+  color: var(--ash);
+  font-size: 15px;
+}
+
+.contScore b {
+  color: var(--white);
+  font-size: 30px;
+  font-weight: 900;
+  margin: 0 2px;
+}
+
+.contWhy {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+  word-break: keep-all;
+}
+
+.revive {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+  padding: 16px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--volt);
+  color: var(--on-accent);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 6px 0 #c9961c;
+  animation: breathe 1s ease-in-out infinite;
+}
+
+.revive span {
+  font-size: 19px;
+  font-weight: 900;
+}
+
+.revive small {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.7;
+}
+
+.revive:active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 #c9961c;
+}
+
+.revive:disabled,
+.giveUp:disabled {
+  opacity: 0.6;
+  animation: none;
+}
+
+.giveUp {
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: var(--ash);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@keyframes contIn {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes shake {
+  25% {
+    transform: translateX(-3px) rotate(-1deg);
+  }
+  75% {
+    transform: translateX(3px) rotate(1deg);
+  }
+}
+
+@keyframes tickPop {
+  from {
+    transform: scale(1.5);
+  }
+}
+
+@keyframes breathe {
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+@keyframes pulseBg {
+  to {
+    background-color: rgba(255, 122, 69, 0.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .contUrgent,
+  .contUrgent .ring,
+  .ringNum,
+  .revive,
+  .contBox {
+    animation: none;
+  }
+}

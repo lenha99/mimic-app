@@ -127,7 +127,13 @@ export type TrackKind =
   | "ear_end"
   | "ear_retry"
   | "ear_share"
-  | "ear_challenge_view";
+  | "ear_challenge_view"
+  // 이어하기(12/16) — 목숨이 다 떨어지면 뜸(open, via=점수) → 도전장 보내고 이어함(continue, via=shared|copied) / 그만(skip, via=tap|timeout)
+  | "ear_continue_open"
+  | "ear_continue"
+  | "ear_continue_skip"
+  // 릴스에서 옴(12/16) — /go 단축 주소(via=목적지) · 홈의 "바로 해 보기"(via=home, home_ear …)
+  | "arrive_ig";
 
 const URL_ =
   process.env.NEXT_PUBLIC_TRACK_URL ?? "https://lenha99--meme-scoring-track.modal.run";
