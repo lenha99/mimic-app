@@ -70,6 +70,8 @@ export default function EarGame() {
   const [replays, setReplays] = useState(0);
   const [cdLeft, setCdLeft] = useState(CONTINUE_S); // 이어하기 남은 초
   const [sharing, setSharing] = useState(false);
+  /** 도전장을 보내 ❤️ 를 받았다 — 바로 시작하지 않고 "이어서 하기"를 누를 때까지 기다린다(공유하고 돌아온 사이 문제가 지나가지 않게). */
+  const [revived, setRevived] = useState(false);
 
   const endMs = useRef(0);
   const deadline = useRef(0);
@@ -236,6 +238,7 @@ export default function EarGame() {
         // 첫 탈락이면 끝내기 전에 한 번 붙잡는다. 맞힌 게 하나도 없으면 아까울 것도 없다.
         if (!tune && !continued.current && out.run.correct > 0) {
           setCdLeft(CONTINUE_S);
+          setRevived(false);
           go("continue");
           void sfx("bad");
           buzz(120);
@@ -270,7 +273,7 @@ export default function EarGame() {
 
   // 초읽기 — 공유 시트가 떠 있는 동안은 멈춘다(카톡 고르는 사이에 끝나 버리면 억울하다).
   useEffect(() => {
-    if (phase !== "continue" || sharing) return;
+    if (phase !== "continue" || sharing || revived) return;
     const t0 = performance.now();
     const from = cdLeft;
     const id = window.setInterval(() => {
@@ -286,7 +289,7 @@ export default function EarGame() {
     return () => window.clearInterval(id);
     // cdLeft 는 시작값으로만 쓴다 — 매 틱마다 다시 걸면 안 된다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, sharing, finish]);
+  }, [phase, sharing, revived, finish]);
 
   const challengeUrl = (r: Run) => {
     const title = titleFor(r.finest);
@@ -299,7 +302,7 @@ export default function EarGame() {
 
   const revive = async () => {
     const r = runRef.current;
-    if (!r || phaseRef.current !== "continue" || sharing) return;
+    if (!r || phaseRef.current !== "continue" || sharing || revived) return;
     const { url, title } = challengeUrl(r);
     const text = t(
       `${title.emoji} 음감 게임 ${r.score.toLocaleString()}점에서 ❤️ 다 털림… 같은 문제로 나보다 오래 버텨 봐!`,
@@ -322,8 +325,16 @@ export default function EarGame() {
     setRun(next);
     void sfx("life");
     buzz(20);
-    showToast(how === "copied" ? t("❤️ 부활! 링크 복사됨 — 단톡방에 붙여 넣어요", "❤️ Revived! Link copied — paste it in a chat") : t("❤️ 부활! 이어서 가요", "❤️ Revived! Keep going"));
-    window.setTimeout(() => alive.current && ask(next), 700);
+    setRevived(true);
+    if (how === "copied") showToast(t("링크 복사됨 — 단톡방에 붙여 넣어요", "Link copied — paste it in a chat"));
+  };
+
+  const resume = () => {
+    const r = runRef.current;
+    if (!r || phaseRef.current !== "continue" || !revived) return;
+    buzz(10);
+    setRevived(false);
+    ask(r);
   };
 
   const giveUp = () => {
@@ -400,6 +411,8 @@ export default function EarGame() {
         run={run}
         left={cdLeft}
         sharing={sharing}
+        revived={revived}
+        onResume={resume}
         vsLeft={vs && run.seed === vs.seed ? vs.score - run.score : null}
         vsName={vs?.name ?? ""}
         onRevive={() => void revive()}
@@ -515,6 +528,8 @@ function ContinueView({
   run,
   left,
   sharing,
+  revived,
+  onResume,
   vsLeft,
   vsName,
   onRevive,
@@ -524,6 +539,8 @@ function ContinueView({
   run: Run;
   left: number;
   sharing: boolean;
+  revived: boolean;
+  onResume: () => void;
   vsLeft: number | null;
   vsName: string;
   onRevive: () => void;
@@ -535,6 +552,32 @@ function ContinueView({
   const urgent = left <= 3;
   const best = typeof window !== "undefined" ? loadStats().best : 0;
   const toBest = best > run.score ? best - run.score : 0;
+
+  // 도전장 보내고 돌아왔다 — 초읽기 없이, 준비되면 누르는 "이어서 하기".
+  if (revived) {
+    return (
+      <main className={`shell ${styles.page} ${styles.cont}`}>
+        <section className={styles.contBox} aria-live="polite">
+          <p className={styles.contKicker} style={{ color: "var(--lime)" }}>
+            ❤️ {t("목숨 하나 받았어요", "Got an extra life")}
+          </p>
+          <div className={styles.revivedCoco}>
+            <Coco mood="happy" size={120} />
+          </div>
+          <p className={styles.contScore}>
+            {t("지금", "Now")} <b>{run.score.toLocaleString()}</b>
+            {t("점", " pts")}
+          </p>
+          <p className={styles.contWhy}>{t("준비되면 눌러요 — 누르면 바로 다음 소리가 나와요", "Tap when ready — the next sound plays right away")}</p>
+          <button type="button" className={`${styles.revive} ${styles.resume}`} onClick={onResume} autoFocus>
+            <span>▶ {t("이어서 하기", "Continue")}</span>
+          </button>
+        </section>
+        {toast}
+      </main>
+    );
+  }
+
   return (
     <main className={`shell ${styles.page} ${styles.cont} ${urgent ? styles.contUrgent : ""}`}>
       <section className={styles.contBox} aria-live="polite">
