@@ -31,12 +31,14 @@ import {
 } from "@/lib/ear";
 import { playSeq, sfx, unlockAudio } from "@/lib/ear-audio";
 import { track } from "@/lib/track";
+import { liveRank, loadRankName, type Board } from "@/lib/ear-rank";
+import { IntroRank, NextTitle, RankCard, loadBoard, submitRun, type Submitted } from "./rank-card";
 import styles from "./ear.module.css";
 
 type Phase = "intro" | "listen" | "answer" | "feedback" | "continue" | "over";
 type Feedback = { ok: boolean; points: number; text: string; pick: string | null };
 type Vs = { score: number; name: string; seed: number };
-type Result = { run: Run; before: EarStats; after: EarStats };
+type Result = { run: Run; before: EarStats; after: EarStats; rankBefore: number | null };
 
 /** 이어하기 — 목숨이 다 떨어지면 한 판에 한 번, 도전장을 보내면 ❤️ 하나로 이어 간다. 생각할 시간은 이만큼. */
 const CONTINUE_S = 8;
@@ -72,6 +74,11 @@ export default function EarGame() {
   const [sharing, setSharing] = useState(false);
   /** 도전장을 보내 ❤️ 를 받았다 — 바로 시작하지 않고 "이어서 하기"를 누를 때까지 기다린다(공유하고 돌아온 사이 문제가 지나가지 않게). */
   const [revived, setRevived] = useState(false);
+  /** 이번 주 랭킹 — 처음 들어올 때 한 번. 판 도중 "지금 몇 등"과 추월 알림에 쓴다. 표가 없으면 null(랭킹만 숨김). */
+  const [board, setBoard] = useState<Board | null>(null);
+  const [submitted, setSubmitted] = useState<Submitted | null>(null);
+  const [passed, setPassed] = useState<{ n: number; rank: number; name: string } | null>(null);
+  const lastRank = useRef<number | null>(null);
 
   const endMs = useRef(0);
   const deadline = useRef(0);
@@ -109,6 +116,7 @@ export default function EarGame() {
       setVs({ seed, score: Math.max(0, Math.round(score)), name: (qs.get("n") ?? "").slice(0, 16) });
     }
     if (!isTune) track("ear_view", { via: qs.get("vs") ? "vs" : "solo" });
+    void loadBoard().then((b) => alive.current && setBoard(b));
     return () => {
       alive.current = false;
       cancelAnimationFrame(raf.current);
@@ -171,6 +179,9 @@ export default function EarGame() {
     setResult(null);
     setPassedVs(false);
     continued.current = false;
+    lastRank.current = null;
+    setPassed(null);
+    setSubmitted(null);
     if (!tune) track(result ? "ear_retry" : "ear_start", { via: vs && s === vs.seed ? "vs" : "solo" });
     window.setTimeout(() => ask(r), 350);
   };
@@ -181,9 +192,17 @@ export default function EarGame() {
     const title = titleFor(r.finest).id;
     const { before, after } = recordPlay(r.score, title);
     setStats(after);
-    setResult({ run: r, before, after });
-    if (!tune) track("ear_end", { meme_id: `${r.score}.${r.correct}.${r.index}.${r.topLevel}.${r.bestCombo}`, via: title });
-  }, [tune]);
+    setResult({ run: r, before, after, rankBefore: board?.me?.rank ?? null });
+    if (tune) return;
+    track("ear_end", { meme_id: `${r.score}.${r.correct}.${r.index}.${r.topLevel}.${r.bestCombo}`, via: title });
+    if (r.score <= 0 || !board) return;
+    setSubmitted("pending");
+    void submitRun(r, viewer?.nickname ?? loadRankName()).then((res) => {
+      if (!alive.current) return;
+      setSubmitted(res);
+      if (res && res !== "pending" && res.week) setBoard((b) => (b ? { ...res.week!, others: b.others } : b));
+    });
+  }, [tune, board, viewer]);
 
   const pick = useCallback(
     async (id: string | null) => {
@@ -201,7 +220,20 @@ export default function EarGame() {
       let text: string;
       if (out.ok) {
         text = out.feverOn ? t("🔥 FEVER! 점수 2배", "🔥 FEVER! Double points") : out.lifeBack ? t("❤️ 목숨 회복!", "❤️ Extra life!") : t("딩!", "Ding!");
-        void sfx(out.feverOn ? "fever" : out.lifeBack ? "life" : "ok");
+        void sfx(out.feverOn ? "fever" : out.lifeBack ? "life" : "ok", out.run.combo);
+        // 판 도중 추월 — 이번 주 다른 사람 기록을 넘을 때마다 그 사람 이름이 뜬다.
+        if (board?.others?.length) {
+          const now = liveRank(board.others, out.run.score);
+          const was = lastRank.current ?? liveRank(board.others, r.score);
+          lastRank.current = now;
+          if (now < was) {
+            const name = board.others[now - 1]?.[1] ?? "";
+            setPassed({ n: out.run.index, rank: now, name });
+            buzz(25);
+            const n = out.run.index;
+            window.setTimeout(() => alive.current && setPassed((p) => (p && p.n === n ? null : p)), 2200);
+          }
+        }
         buzz(15);
         setPop({ n: out.run.index, text: `+${out.points}` });
       } else {
@@ -246,7 +278,7 @@ export default function EarGame() {
         } else finish(out.run);
       } else ask(out.run);
     },
-    [ask, finish, passedVs, showToast, t, tune, vs],
+    [ask, board, finish, passedVs, showToast, t, tune, vs],
   );
   useEffect(() => {
     pickRef.current = pick;
@@ -394,6 +426,7 @@ export default function EarGame() {
             <li>🔥 {t(`${cfg.feverAt}연속 정답이면 피버 — 점수 2배`, `${cfg.feverAt} in a row = FEVER ×2`)}</li>
             <li>⚡ {t("빨리 누를수록 점수가 더", "Faster taps score more")}</li>
           </ul>
+          {board && board.total > 0 && <IntroRank board={board} />}
           <button type="button" className={styles.start} onClick={() => void start()}>
             {vs ? t("도전 수락 ▶", "Accept ▶") : t("시작 ▶", "Start ▶")}
           </button>
@@ -429,6 +462,8 @@ export default function EarGame() {
         vs={vs && result.run.seed === vs.seed ? vs : null}
         onRetry={() => void start(newSeed())}
         onShare={() => void share()}
+        submitted={submitted}
+        board={board}
         toast={toast}
       />
     );
@@ -441,7 +476,7 @@ export default function EarGame() {
   const vsLeft = vs && run.seed === vs.seed ? vs.score - run.score : null;
 
   return (
-    <main className={`shell ${styles.page} ${styles.play} ${isFever ? styles.fever : ""}`}>
+    <main className={`shell ${styles.page} ${styles.play} ${isFever ? styles.fever : ""} ${run.lives === 1 && !isFever ? styles.lastLife : ""}`}>
       <header className={styles.hud}>
         <span className={styles.lives} aria-label={t(`목숨 ${run.lives}개`, `${run.lives} lives`)}>
           {Array.from({ length: cfg.lives }, (_, i) => (i < run.lives ? "❤️" : "🤍")).join("")}
@@ -449,6 +484,17 @@ export default function EarGame() {
         <span className={styles.score}>{run.score.toLocaleString()}</span>
         <span className={styles.combo}>{isFever ? `🔥 FEVER ×2 · ${run.combo}` : run.combo >= 2 ? `${run.combo} COMBO` : ""}</span>
       </header>
+      {board?.others && board.others.length > 0 && (
+        <p className={styles.live} aria-live="polite">
+          {passed ? (
+            <b key={passed.n} className={styles.livePass}>
+              ↑ {t(`${passed.rank}등!`, `#${passed.rank}!`)} {passed.name && t(`${passed.name} 추월`, `passed ${passed.name}`)}
+            </b>
+          ) : (
+            <span>🏆 {t(`지금 이번 주 ${liveRank(board.others, run.score)}등`, `Now #${liveRank(board.others, run.score)} this week`)}</span>
+          )}
+        </p>
+      )}
 
       <div className={styles.meter} aria-label={t("귀 레벨", "Ear level")}>
         <span>{t("귀 레벨", "Ear level")}</span>
@@ -624,12 +670,16 @@ function ResultView({
   vs,
   onRetry,
   onShare,
+  submitted,
+  board,
   toast,
 }: {
   result: Result;
   vs: Vs | null;
   onRetry: () => void;
   onShare: () => void;
+  submitted: Submitted | null;
+  board: Board | null;
   toast: React.ReactNode;
 }) {
   const t = useT();
@@ -669,6 +719,10 @@ function ResultView({
             <small>{lang === "ko" ? title.subKo : title.subEn}</small>
           </div>
         </div>
+
+        <NextTitle finest={run.finest} />
+
+        {submitted && <RankCard submitted={submitted} board={board} run={run} rankBefore={result.rankBefore} />}
 
         {vs && (
           <p className={run.score > vs.score ? styles.vsWin : styles.vsLose}>

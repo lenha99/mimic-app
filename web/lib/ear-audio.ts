@@ -82,13 +82,17 @@ export async function playSeq(
 }
 
 /** 효과음 — 맞음(위로 두 음), 틀림(낮게 떨림), 피버. 짧게. */
-export async function sfx(kind: "ok" | "bad" | "fever" | "life" | "over"): Promise<void> {
+/** 연속 정답마다 한 칸씩 오르는 5음계(도레미솔라) — 콤보가 쌓일수록 정답 소리가 올라간다. 어느 칸이든 어울린다. */
+const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19];
+
+export async function sfx(kind: "ok" | "bad" | "fever" | "life" | "over", combo = 1): Promise<void> {
   const c = await unlockAudio();
   if (!c) return;
   const t = c.currentTime + 0.01;
   if (kind === "ok") {
-    note(c, 84, t, 0.12, 0.12);
-    note(c, 91, t + 0.06, 0.18, 0.12);
+    const base = 76 + PENTA[Math.min(PENTA.length - 1, Math.max(0, combo - 1))];
+    note(c, base, t, 0.12, 0.12);
+    note(c, base + 7, t + 0.06, 0.18, 0.12);
   } else if (kind === "bad") {
     const o = c.createOscillator();
     const g = c.createGain();
