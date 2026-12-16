@@ -715,3 +715,23 @@
     animation: none;
   }
 }
+
+/* 도전장 보내고 돌아옴 — 누를 때까지 기다린다 */
+.revivedCoco {
+  width: 176px;
+  height: 176px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(143, 217, 107, 0.22), transparent 70%);
+  animation: contIn 0.35s ease-out both;
+}
+
+.resume {
+  background: var(--lime);
+  box-shadow: 0 6px 0 #5e9a43;
+}
+
+.resume:active {
+  box-shadow: 0 2px 0 #5e9a43;
+}
