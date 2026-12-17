@@ -992,17 +992,72 @@
   font-weight: 800;
 }
 
-.story {
+/* 인스타 스토리 (12/18) — 결과 화면 첫 버튼. 인스타 그라데이션 대신 리포트 카드와 같은 크림·먹색 */
+.storyBox {
   width: 100%;
-  padding: 12px;
-  border-radius: 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.storyBtn {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+  padding: 16px 14px;
+  border-radius: 20px;
   border: 0;
-  background: linear-gradient(90deg, #ff7a45, #ff4fa3 55%, #8f6bff);
-  color: #fff;
+  background: #f2eee5;
+  color: #141217;
   font: inherit;
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 900;
+  letter-spacing: -0.02em;
   cursor: pointer;
+  box-shadow: inset 0 -4px 0 #ff5a1f;
+}
+
+.storyBtn small {
+  font-size: 12px;
+  font-weight: 700;
+  color: #7c7682;
+}
+
+.storyHint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ash);
+  text-align: center;
+}
+
+.storySteps {
+  margin: 0;
+  padding: 10px 12px 10px 30px;
+  border-radius: 14px;
+  background: var(--panel);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: left;
+}
+
+.carried {
+  width: 100%;
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 20px;
+  border: 1px solid var(--rule);
+  background: var(--panel);
+}
+
+.carried > p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ash);
+}
+
+.carried > p b {
+  color: var(--white);
+  font-size: 18px;
 }
 
 .rankPage {

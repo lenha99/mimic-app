@@ -78,3 +78,28 @@
   line-height: 1;
   cursor: pointer;
 }
+
+/* 결과 화면용 큰 카드 (12/18) — 지금 설치할 이유가 생긴 자리라 한 줄보다 크게 */
+.card {
+  margin: 4px 0 12px;
+  border-radius: 20px;
+  border-color: rgba(255, 201, 60, 0.45);
+  background:
+    linear-gradient(120deg, rgba(255, 201, 60, 0.22), rgba(255, 122, 69, 0.1) 70%),
+    var(--panel);
+}
+.card .main {
+  padding: 16px 8px 16px 16px;
+}
+.card .icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+}
+.card .text b {
+  font-size: 16px;
+}
+.card .text small {
+  font-size: 12.5px;
+  white-space: normal;
+}

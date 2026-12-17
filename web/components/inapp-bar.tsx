@@ -14,7 +14,8 @@ type Inapp = Extract<InstallEnv, { kind: "inapp" }>;
  * 안드로이드·카톡은 버튼 한 번, 아이폰 인스타는 메뉴 위치를 짚어 준다.
  * 주소에 기기값(cid)을 실어 둬서 메뉴로 옮겨 가도 랭킹 기록이 이어진다.
  */
-export function InappBar() {
+/** href: 바깥 브라우저에서 열 주소. 결과 화면은 결과를 실은 주소(/ear?me=)를 넘겨 판이 이어지게 한다. */
+export function InappBar({ href }: { href?: string } = {}) {
   const t = useT();
   const [env, setEnv] = useState<Inapp | null>(null);
   const [help, setHelp] = useState(false);
@@ -37,7 +38,7 @@ export function InappBar() {
   const browser = env.os === "ios" ? "Safari" : "Chrome";
   const jump = () => {
     track("inapp_open", { via: `${env.app}.${env.os}` });
-    if (!openInBrowser(env)) setHelp(true);
+    if (!openInBrowser(env, href)) setHelp(true);
   };
 
   return (

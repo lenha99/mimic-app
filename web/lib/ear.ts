@@ -354,17 +354,18 @@ export type Title = { id: string; emoji: string; ko: string; en: string; subKo: 
 
 /**
  * 귀 칭호 — 맞혀 본 가장 작은 차이로. 연습하면 올라가는 사다리다(재능 판정이 아니라 "지금 내 귀").
- * 자랑하고 싶거나 놀리고 싶어야 공유한다.
+ * 12/18 개편: 20·30대가 스토리에 올려도 안 민망하게 — 유치한 자랑("절대음감") 대신 음악 하는 사람들의
+ * 실제 자리(코노 → 밴드부 → 세션 → 엔지니어)로 오르는 담백한 농담. id 는 랭킹 표에 저장돼 있어 그대로 둔다.
  */
 export const TITLES: (Title & { maxCents: number })[] = [
-  { id: "t0", maxCents: Infinity, emoji: "🙉", ko: "귀가 잠든 사람", en: "Sleeping Ears", subKo: "아직 몸풀기 중", subEn: "Still warming up" },
-  { id: "t1", maxCents: 300, emoji: "🎧", ko: "막귀 탈출 중", en: "Escaping Tin Ear", subKo: "장3도는 구별해요", subEn: "Hears a major third" },
-  { id: "t2", maxCents: 150, emoji: "🎵", ko: "쓸 만한 귀", en: "Decent Ears", subKo: "온음은 거뜬", subEn: "Whole steps, easy" },
-  { id: "t3", maxCents: 100, emoji: "🎹", ko: "피아노 학원 3년", en: "3 Years of Piano", subKo: "반음까지 들려요", subEn: "Hears a half step" },
-  { id: "t4", maxCents: 60, emoji: "🎼", ko: "귀 장인", en: "Ear Artisan", subKo: "반음보다 작은 차이도", subEn: "Below a half step" },
-  { id: "t5", maxCents: 40, emoji: "🦜", ko: "코코급 귀", en: "Coco-Level Ears", subKo: "앵무새도 놀람", subEn: "Even the parrot is shocked" },
-  { id: "t6", maxCents: 33, emoji: "📡", ko: "인간 튜너", en: "Human Tuner", subKo: "반음의 1/3을 들었어요", subEn: "Heard a third of a half step" },
-  { id: "t7", maxCents: 15, emoji: "🧬", ko: "절대음감 의심", en: "Suspected Perfect Pitch", subKo: "반음의 1/7까지 — 사람 맞아요?", subEn: "1/7 of a half step — are you human?" },
+  { id: "t0", maxCents: Infinity, emoji: "🔇", ko: "음소거 모드", en: "Muted", subKo: "귀가 아직 출근 전", subEn: "Ears haven't clocked in yet" },
+  { id: "t1", maxCents: 300, emoji: "🎧", ko: "에어팟 한쪽", en: "One AirPod In", subKo: "큰 차이는 구분함", subEn: "Hears the big gaps" },
+  { id: "t2", maxCents: 150, emoji: "🎤", ko: "코노 고인물", en: "Karaoke Regular", subKo: "도랑 레 정도는 거뜬", subEn: "Whole steps, easy" },
+  { id: "t3", maxCents: 100, emoji: "🎸", ko: "밴드부 출신", en: "Ex-Band Kid", subKo: "반음까지 들림", subEn: "Hears a half step" },
+  { id: "t4", maxCents: 60, emoji: "🎛️", ko: "인디밴드 세션", en: "Session Player", subKo: "반음보다 작은 것도 들림", subEn: "Hears below a half step" },
+  { id: "t5", maxCents: 40, emoji: "🎚️", ko: "녹음실 엔지니어", en: "Studio Engineer", subKo: "피치 나간 거 바로 앎", subEn: "Spots off-pitch instantly" },
+  { id: "t6", maxCents: 33, emoji: "📡", ko: "인간 튜너", en: "Human Tuner", subKo: "반음의 1/3까지 들림", subEn: "Hears a third of a half step" },
+  { id: "t7", maxCents: 15, emoji: "💿", ko: "골든 이어", en: "Golden Ears", subKo: "반음의 1/7 · 장비급", subEn: "1/7 of a half step · studio-grade" },
 ];
 
 export function titleFor(finest: number | null): Title {

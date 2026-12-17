@@ -135,6 +135,11 @@ export type TrackKind =
   // 릴스에서 옴(12/16) — /go 단축 주소(via=목적지) · 홈의 "바로 해 보기"(via=home, home_ear …)
   | "arrive_ig"
   // 앱 안 브라우저 안내 줄 — 보임(inapp_bar) → 바깥 브라우저로 열기 누름(inapp_open). via=앱.OS
+  // 12/18 — 설치 배너 누름(via=자리.환경) · 설치 끝남 · 아이콘으로 연 방문 · 스토리 공유 창에서 올림
+  | "install_tap"
+  | "app_installed"
+  | "app_open"
+  | "ear_story_done"
   | "inapp_bar"
   | "inapp_open";
 

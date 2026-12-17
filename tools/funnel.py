@@ -63,6 +63,17 @@ FUNNELS = [
         ("ear_start", "음감 게임 시작", None),
         ("ear_end", "한 판 끝", None),
     ]),
+    # 12/18 — 결과를 인스타 스토리로 돌려보내기 · 설치
+    ("음감 게임 · 스토리", [
+        ("ear_end", "한 판 끝", None),
+        ("ear_share", "스토리 버튼", lambda e: str(e.get("via", "")).startswith("story")),
+        ("ear_story_done", "스토리 공유 창에서 올림", None),
+    ]),
+    ("설치", [
+        ("install_tap", "설치 버튼 누름", None),
+        ("app_installed", "설치 끝남(크롬)", None),
+        ("app_open", "아이콘으로 다시 옴", None),
+    ]),
     ("애니 명대사", [
         ("anime_view", "들어옴", None),
         ("anime_take", "외침", None),
