@@ -45,10 +45,10 @@ export function InappBar() {
       <p style={{ margin: 0, fontSize: 13, lineHeight: 1.4 }}>
         <b>{t(`${env.app === "kakao" ? "카톡" : "인스타"} 안에서는 랭킹 저장·공유·설치가 막혀요`, "Ranking, sharing and install are blocked in this in-app browser")}</b>
         <br />
-        <span style={{ color: "var(--ash)" }}>{t(`${browser}로 열면 기록 그대로 이어져요`, `Open in ${browser} — your record carries over`)}</span>
+        <span style={{ color: "var(--ash)" }}>{t(`${browser}로 열고 → "설치" 버튼을 누르면 앱이 돼요. 기록은 그대로 이어져요`, `Open in ${browser} → tap "Install". Your record carries over`)}</span>
       </p>
       {help ? (
-        <p style={{ margin: 0, fontSize: 13, color: "var(--accent)" }}>
+        <p style={{ margin: 0, fontSize: 13, color: "var(--volt)" }}>
           {t(`오른쪽 위 ⋯ 를 누르고 → "외부 브라우저에서 열기"`, `Tap ⋯ (top right) → "Open in external browser"`)}
         </p>
       ) : (
@@ -75,8 +75,8 @@ const btn: React.CSSProperties = {
   padding: "10px 12px",
   borderRadius: 12,
   border: 0,
-  background: "var(--accent)",
-  color: "#111",
+  background: "var(--volt)",
+  color: "var(--on-accent)",
   fontWeight: 800,
   fontSize: 15,
 };

@@ -451,6 +451,7 @@ export default function EarGame() {
             <li>⚡ {t("빨리 누를수록 점수가 더", "Faster taps score more")}</li>
           </ul>
           <InappBar />
+          <InstallBanner skipInapp note={t("아이콘 한 번에 다시 도전 · 내 순위 그대로", "Replay in one tap · keep your rank")} />
           {board && board.total > 0 ? (
             <IntroRank board={board} />
           ) : (

@@ -81,6 +81,8 @@ export function InstallBanner({ note, skipInapp }: { note?: string; skipInapp?: 
 }
 
 function dismissedRecently(): boolean {
+  // 앱 안 브라우저에서 "설치하러" 넘어온 길(?cid=)이면 예전에 닫았어도 보여 준다.
+  if (new URLSearchParams(location.search).has("cid")) return false;
   try {
     const at = Number(localStorage.getItem(DISMISS_KEY));
     return Boolean(at) && Date.now() - at < DISMISS_FOR;
