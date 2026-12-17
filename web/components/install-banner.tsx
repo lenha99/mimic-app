@@ -14,7 +14,7 @@ const DISMISS_FOR = 14 * 86_400_000;
  * 나머지는 /install 안내로 보낸다. 닫으면 2주 동안 안 보인다.
  * 이미 설치해서 연 경우와 데스크톱에선 그리지 않는다.
  */
-export function InstallBanner() {
+export function InstallBanner({ note }: { note?: string } = {}) {
   const t = useT();
   const [env, setEnv] = useState<InstallEnv | null>(null);
   const [canPrompt, setCanPrompt] = useState(false);
@@ -48,7 +48,7 @@ export function InstallBanner() {
       <img src="/icons/icon-192.png" alt="" width={36} height={36} className={styles.icon} />
       <span className={styles.text}>
         <b>{label}</b>
-        <small>{t("아이콘 한 번 탭이면 바로 도전 · 무료", "One tap to play · free")}</small>
+        <small>{note ?? t("아이콘 한 번 탭이면 바로 도전 · 무료", "One tap to play · free")}</small>
       </span>
       <span className={styles.go}>{t("설치", "Install")}</span>
     </>

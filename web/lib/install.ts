@@ -12,6 +12,8 @@
  *   아이폰 → 공유 → 홈 화면에 추가 (자동 설치 API 가 없다)
  */
 
+import { clientId } from "@/lib/client-id";
+
 export type InstallEnv =
   | { kind: "installed" }
   | { kind: "inapp"; app: "kakao" | "other"; os: "ios" | "android" | "other" }
@@ -63,7 +65,12 @@ export function detectInstallEnv(): InstallEnv {
  * 크롬이 없으면 인텐트의 대체 주소로 같은 페이지가 열린다.
  * 아이폰 카톡은 자체 스킴으로 Safari 에 넘긴다. 다른 앱은 사용자가 "Safari로 열기"를 눌러야 한다.
  */
-export function openInBrowser(env: InstallEnv, url = location.href): boolean {
+export function openInBrowser(env: InstallEnv, href = location.href): boolean {
+  // 기기 식별자를 들고 간다 — 인앱과 바깥 브라우저는 저장소가 달라서 안 들고 가면 랭킹 기록이 남남이 된다.
+  const u = new URL(href);
+  const cid = clientId();
+  if (cid) u.searchParams.set("cid", cid);
+  const url = u.toString();
   const android = env.kind === "android" || (env.kind === "inapp" && env.os === "android");
   if (android) {
     location.href = chromeIntent(url);

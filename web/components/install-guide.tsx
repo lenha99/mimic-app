@@ -9,6 +9,7 @@ import {
   subscribeInstallPrompt,
   type InstallEnv,
 } from "@/lib/install";
+import { clientId } from "@/lib/client-id";
 import styles from "./install-guide.module.css";
 
 /**
@@ -23,8 +24,18 @@ export function InstallGuide() {
 
   useEffect(() => {
     // 기기·브라우저는 서버에서 모른다. 첫 그림은 비워 두고 붙은 뒤에 고른다.
+    const e = detectInstallEnv();
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setEnv(detectInstallEnv());
+    setEnv(e);
+    // 인스타 등은 "브라우저로 열기"를 사용자가 메뉴에서 누른다 — 그때 지금 주소가 넘어가니 기기값을 주소에 실어 둔다.
+    if (e.kind === "inapp") {
+      const cid = clientId();
+      const u = new URL(location.href);
+      if (cid && u.searchParams.get("cid") !== cid) {
+        u.searchParams.set("cid", cid);
+        history.replaceState(history.state, "", u);
+      }
+    }
     return subscribeInstallPrompt(setCanPrompt);
   }, []);
 

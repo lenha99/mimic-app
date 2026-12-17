@@ -33,6 +33,7 @@ import { playSeq, sfx, unlockAudio } from "@/lib/ear-audio";
 import { track } from "@/lib/track";
 import { decidePop, liveRank, loadRankName, newPopState, type Board, type RankPop } from "@/lib/ear-rank";
 import { IntroRank, NextTitle, RankCard, loadBoard, submitRun, type Submitted } from "./rank-card";
+import { InstallBanner } from "@/components/install-banner";
 import styles from "./ear.module.css";
 
 type Phase = "intro" | "listen" | "answer" | "feedback" | "continue" | "over";
@@ -195,13 +196,17 @@ export default function EarGame() {
     setResult({ run: r, before, after, rankBefore: board?.me?.rank ?? null });
     if (tune) return;
     track("ear_end", { meme_id: `${r.score}.${r.correct}.${r.index}.${r.topLevel}.${r.bestCombo}`, via: title });
-    if (r.score <= 0 || !board) return;
+    // 랭킹판을 못 받았어도(인앱 브라우저 첫 요청 실패 등) 기록은 보낸다 — 실패하면 한 번 더.
+    if (r.score <= 0) return;
     setSubmitted("pending");
-    void submitRun(r, viewer?.nickname ?? loadRankName()).then((res) => {
+    const name = viewer?.nickname ?? loadRankName();
+    void submitRun(r, name)
+      .then((res) => res ?? new Promise<Submitted>((ok) => window.setTimeout(() => ok(submitRun(r, name)), 1500)))
+      .then((res) => {
       if (!alive.current) return;
       setSubmitted(res);
-      if (res && res !== "pending" && res.week) setBoard((b) => (b ? { ...res.week!, others: b.others } : b));
-    });
+        if (res && res !== "pending" && res.week) setBoard((b) => ({ ...res.week!, others: b?.others }));
+      });
   }, [tune, board, viewer]);
 
   const pick = useCallback(
@@ -759,6 +764,8 @@ function ResultView({
         <NextTitle finest={run.finest} />
 
         {submitted && <RankCard submitted={submitted} board={board} run={run} rankBefore={result.rankBefore} />}
+
+        <InstallBanner note={t("내 순위 이어 가기 · 아이콘 한 번에 다시 도전", "Keep your rank · replay in one tap")} />
 
         {vs && (
           <p className={run.score > vs.score ? styles.vsWin : styles.vsLose}>
