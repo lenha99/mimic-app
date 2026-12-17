@@ -3,6 +3,7 @@ import { IBM_Plex_Mono } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { BottomNav } from "@/components/bottom-nav";
 import { LevelUpWatcher } from "@/components/pass/level-up";
+import { InstallTracker } from "@/components/install-tracker";
 import { LangProvider } from "@/components/lang";
 import { LANGS, tr } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n-server";
@@ -83,6 +84,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
           {children}
           <BottomNav />
           <LevelUpWatcher />
+          <InstallTracker />
         </LangProvider>
         {/* Vercel 방문 분석 — 앱 이벤트(Modal)는 JS 가 다 뜬 뒤에야 찍혀서, 인스타 앱 안에서
             로딩 중에 떠난 사람이 안 보인다. 페이지 도착 수를 따로 세어 둘을 맞춰 본다. */}

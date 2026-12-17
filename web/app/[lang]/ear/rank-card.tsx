@@ -4,11 +4,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { useLang, useT } from "@/components/lang";
 import { useViewer } from "@/components/viewer";
-import { buzz } from "@/components/weekly/use-weekly";
 import { clientId } from "@/lib/client-id";
-import { cardQuery, centsLabel, titleById, titleFor, TITLES, type Run } from "@/lib/ear";
+import { centsLabel, titleById, titleFor, TITLES, type Run } from "@/lib/ear";
 import { isGap, saveRankName, topPct, type Board, type RankLine } from "@/lib/ear-rank";
-import { track } from "@/lib/track";
 import styles from "./ear.module.css";
 
 /** 한 판 올린 결과. "pending" = 보내는 중, null = 실패(랭킹 안 보임). */
@@ -132,25 +130,6 @@ export function RankCard({ submitted, board, run, rankBefore }: { submitted: Sub
     }
   };
 
-  const story = async () => {
-    const title = titleFor(run.finest);
-    const q = cardQuery({ score: me.score, title: title.id, combo: run.bestCombo, seed: run.seed, name: myName, lang });
-    const url = `/api/og/ear?${q}&story=1&r=${me.rank}&tot=${week.total}${pct ? `&p=${pct}` : ""}${run.finest ? `&fc=${run.finest}` : ""}&ui=${lang}`;
-    track("ear_share", { via: "story" });
-    buzz(10);
-    try {
-      const blob = await fetch(url).then((r) => r.blob());
-      const file = new File([blob], "mimic-ear.png", { type: "image/png" });
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file] });
-        return;
-      }
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") return;
-    }
-    window.open(url, "_blank");
-  };
-
   return (
     <section className={styles.rankCard}>
       <div className={styles.rankHead}>
@@ -188,9 +167,6 @@ export function RankCard({ submitted, board, run, rankBefore }: { submitted: Sub
         </Link>
       </div>
       {submitted.all?.rank && <p className={styles.rankNote}>{t(`역대 ${submitted.all.rank}등 / ${submitted.all.total}명`, `All-time #${submitted.all.rank} of ${submitted.all.total}`)}</p>}
-      <button type="button" className={styles.story} onClick={() => void story()}>
-        📸 {t("스토리에 자랑하기", "Share to your story")}
-      </button>
     </section>
   );
 }

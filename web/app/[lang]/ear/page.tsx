@@ -5,10 +5,10 @@ import EarGame from "./game";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = tr(await getLang());
-  const title = t("음감 게임 · 너의 귀는 몇 등급?", "Ear Game · How sharp are your ears?");
+  const title = t("음감 게임 · 1분 청음 테스트", "Ear Game · a 1-minute ear test");
   const description = t(
-    "듣고 탭만 하면 돼요. 맞힐수록 미세해지는 소리 — 🙉 귀가 잠든 사람부터 📡 인간 튜너까지.",
-    "Just listen and tap. It gets finer as you go — from 🙉 Sleeping Ears to 📡 Human Tuner.",
+    "두 음 중 높은 쪽만 고르면 끝. 갈수록 미세해져요 — 🔇 음소거 모드부터 💿 골든 이어까지.",
+    "Pick the higher note. It gets finer as you go — from 🔇 Muted to 💿 Golden Ears.",
   );
   const image = "/api/og/ear";
   return { title, description, openGraph: { title, description, images: [{ url: image, width: 1200, height: 630 }] } };

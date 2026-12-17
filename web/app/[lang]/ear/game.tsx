@@ -18,6 +18,7 @@ import {
   loadConfig,
   loadStats,
   makeQuestion,
+  readCard,
   newRun,
   newSeed,
   recordPlay,
@@ -31,11 +32,12 @@ import {
 } from "@/lib/ear";
 import { playSeq, sfx, unlockAudio } from "@/lib/ear-audio";
 import { track } from "@/lib/track";
-import { decidePop, liveRank, loadRankName, newPopState, type Board, type RankPop } from "@/lib/ear-rank";
+import { decidePop, liveRank, loadRankName, newPopState, topPct, type Board, type RankPop } from "@/lib/ear-rank";
 import { IntroRank, NextTitle, RankCard, loadBoard, submitRun, type Submitted } from "./rank-card";
 import { InstallBanner } from "@/components/install-banner";
 import { InappBar } from "@/components/inapp-bar";
 import { detectInstallEnv } from "@/lib/install";
+import { StoryShare, readStory, returnHref, type StoryData } from "./story-share";
 import styles from "./ear.module.css";
 
 type Phase = "intro" | "listen" | "answer" | "feedback" | "continue" | "over";
@@ -82,6 +84,8 @@ export default function EarGame() {
   const [submitted, setSubmitted] = useState<Submitted | null>(null);
   const [pop2, setPop2] = useState<(RankPop & { n: number }) | null>(null);
   const popState = useRef(newPopState());
+  /** 앱 안 브라우저(인스타)에서 결과를 들고 넘어왔다(/ear?me=) — 시작 화면 위에 그 결과와 스토리·설치를 먼저 보여 준다. */
+  const [carried, setCarried] = useState<StoryData | null>(null);
 
   const endMs = useRef(0);
   const deadline = useRef(0);
@@ -118,7 +122,13 @@ export default function EarGame() {
     if (Number.isInteger(seed) && seed > 0 && Number.isFinite(score)) {
       setVs({ seed, score: Math.max(0, Math.round(score)), name: (qs.get("n") ?? "").slice(0, 16) });
     }
-    if (!isTune) track("ear_view", { via: qs.get("vs") ? "vs" : "solo" });
+    const me = qs.get("me");
+    if (me) {
+      const mq = new URLSearchParams(me);
+      const card = readCard(mq);
+      if (card) setCarried(readStory(mq, card));
+    }
+    if (!isTune) track("ear_view", { via: qs.get("vs") ? "vs" : me ? "carried" : "solo" });
     // 앱 안 브라우저는 첫 요청이 곧잘 끊긴다 — 두 번 더 해 본다.
     void (async () => {
       for (let i = 0; i < 3 && alive.current; i++) {
@@ -347,8 +357,8 @@ export default function EarGame() {
     if (!r || phaseRef.current !== "continue" || sharing || revived) return;
     const { url, title } = challengeUrl(r);
     const text = t(
-      `${title.emoji} 음감 게임 ${r.score.toLocaleString()}점에서 ❤️ 다 털림… 같은 문제로 나보다 오래 버텨 봐!`,
-      `${title.emoji} Ear Game: out of ❤️ at ${r.score.toLocaleString()}… Same questions — outlast me!`,
+      `음감 테스트 ${r.score.toLocaleString()}에서 목숨 다 씀 ㅋㅋ 같은 문제임 ${title.emoji}`,
+      `Ran out of lives at ${r.score.toLocaleString()} on this ear test lol. Same questions ${title.emoji}`,
     );
     // 이어하기는 "보내기 창에서 카톡 등을 골라 보냈다"만 인정한다(12/17) — 링크 복사로는 안 된다.
     // 웹은 실제로 전송됐는지까지는 알 수 없다. 보내기 창에서 앱을 고르고 끝냈을 때(share 가 성공으로 끝남)를 보낸 것으로 본다.
@@ -411,8 +421,8 @@ export default function EarGame() {
     );
     const url = `${location.origin}/ear/c?${query}`;
     const text = t(
-      `${title.emoji} 음감 게임 ${result.run.score.toLocaleString()}점 · "${title.ko}" 나옴. 같은 문제로 나 이겨 봐!`,
-      `${title.emoji} Ear Game: ${result.run.score.toLocaleString()} pts · "${title.en}". Same questions — beat me!`,
+      `음감 테스트 해봤는데 '${title.ko}' 나옴 ${title.emoji} ${result.run.score.toLocaleString()}점. 이거 같은 문제로 나옴`,
+      `Took this ear test, got '${title.en}' ${title.emoji} ${result.run.score.toLocaleString()}. You get the same questions`,
     );
     if (!tune) track("ear_share", { via: title.id });
     const r = await shareLink(url, text);
@@ -437,8 +447,23 @@ export default function EarGame() {
           <p className="eyebrow">{t("듣고 탭만 하면 돼요 · 마이크 X", "Just listen and tap · no mic")}</p>
           <h1 className={styles.title}>{t("음감 게임", "Ear Game")}</h1>
           <p className={styles.sub}>
-            {t("코코가 들려주는 소리, 더 높은 쪽은? 맞힐수록 점점 미세해져요. 너의 귀는 몇 등급?", "Which of Coco's notes is higher? It gets finer as you go. How sharp are your ears?")}
+            {t("두 음 중 높은 쪽만 고르면 끝. 맞힐수록 차이가 미세해져요 — 1분 청음 테스트.", "Just pick the higher note. It gets finer as you go — a 1-minute ear test.")}
           </p>
+          {carried && (
+            <div className={styles.carried}>
+              <p>
+                {t("방금 기록", "Your last run")} · <b>{carried.score.toLocaleString()}</b>
+              </p>
+              <StoryShare data={carried} toast={showToast} place="return" />
+              <InstallBanner
+                variant="card"
+                place="ear.carried"
+                dismissKey="mimic:install-dismissed:ear-result"
+                heading={t("홈 화면에 MIMIC 두기", "Keep MIMIC on your home screen")}
+                note={t("아이콘 한 번에 다시 · 순위·기록 그대로 이어져요", "One tap to replay · rank and record carry over")}
+              />
+            </div>
+          )}
           {vs && (
             <div className={styles.vsCard}>
               <b>⚔️ {t(`${vs.name || "친구"}의 도전장`, `${vs.name || "A friend"}'s challenge`)}</b>
@@ -451,7 +476,7 @@ export default function EarGame() {
             <li>⚡ {t("빨리 누를수록 점수가 더", "Faster taps score more")}</li>
           </ul>
           <InappBar />
-          <InstallBanner skipInapp note={t("아이콘 한 번에 다시 도전 · 내 순위 그대로", "Replay in one tap · keep your rank")} />
+          {!carried && <InstallBanner skipInapp place="ear.intro" note={t("아이콘 한 번에 다시 도전 · 내 순위 그대로", "Replay in one tap · keep your rank")} />}
           {board && board.total > 0 ? (
             <IntroRank board={board} />
           ) : (
@@ -498,6 +523,8 @@ export default function EarGame() {
         submitted={submitted}
         board={board}
         toast={toast}
+        showToast={showToast}
+        name={viewer?.nickname ?? ""}
       />
     );
   }
@@ -737,6 +764,8 @@ function ResultView({
   submitted,
   board,
   toast,
+  showToast,
+  name,
 }: {
   result: Result;
   vs: Vs | null;
@@ -745,6 +774,8 @@ function ResultView({
   submitted: Submitted | null;
   board: Board | null;
   toast: React.ReactNode;
+  showToast: (s: string) => void;
+  name: string;
 }) {
   const t = useT();
   const lang = useLang();
@@ -754,6 +785,23 @@ function ResultView({
   const diff = before.last !== null ? run.score - before.last : null;
   const badge = effortBadge(before, after, lang);
   const [shown, setShown] = useState(0);
+  const weekMe = submitted && submitted !== "pending" ? (submitted.week?.me ?? null) : null;
+  const rankName = weekMe && !/^익명|^Anon/i.test(weekMe.name) ? weekMe.name : "";
+  const story: StoryData = {
+    score: run.score,
+    title: title.id,
+    combo: run.bestCombo,
+    seed: run.seed,
+    name: name || rankName,
+    lang,
+    rank: weekMe?.rank,
+    total: weekMe && submitted && submitted !== "pending" ? submitted.week?.total : undefined,
+    pct: weekMe && submitted && submitted !== "pending" && submitted.week ? topPct(weekMe.rank, submitted.week.total) : null,
+    fc: run.finest,
+    ok: run.correct,
+    n: run.index,
+  };
+  // 스토리 버튼은 순위 계산이 끝난 뒤에 그린다 — 카드 그림을 한 번만 받게.
 
   // 점수가 촤르르 올라간다 — 0.8초.
   useEffect(() => {
@@ -786,10 +834,19 @@ function ResultView({
 
         <NextTitle finest={run.finest} />
 
+        {submitted !== "pending" && <StoryShare data={story} toast={showToast} place="result" />}
+
         {submitted && <RankCard submitted={submitted} board={board} run={run} rankBefore={result.rankBefore} />}
 
-        <InappBar />
-        <InstallBanner skipInapp note={t("내 순위 이어 가기 · 아이콘 한 번에 다시 도전", "Keep your rank · replay in one tap")} />
+        <InappBar href={returnHref(story)} />
+        <InstallBanner
+          skipInapp
+          variant="card"
+          place="ear.result"
+          dismissKey="mimic:install-dismissed:ear-result"
+          heading={weekMe ? t(`이번 주 ${weekMe.rank}위 — 홈 화면에 두기`, `#${weekMe.rank} this week — keep MIMIC handy`) : t("홈 화면에 MIMIC 두기", "Keep MIMIC on your home screen")}
+          note={t("아이콘 한 번에 다시 도전 · 순위·기록 그대로", "One tap to replay · rank and record carry over")}
+        />
 
         {vs && (
           <p className={run.score > vs.score ? styles.vsWin : styles.vsLose}>
@@ -826,7 +883,7 @@ function ResultView({
           🔁 {t("한 판 더", "Play again")}
         </button>
         <button type="button" className={styles.share} onClick={onShare}>
-          ⚔️ {t("친구한테 도전장 보내기", "Challenge a friend")}
+          ⚔️ {t("DM으로 같은 문제 보내기", "Send the same test by DM")}
         </button>
         <p className={styles.hint}>{t("친구는 이 판과 똑같은 문제를 받아요", "Your friend gets the exact same questions")}</p>
         <Link href="/" className={styles.home}>

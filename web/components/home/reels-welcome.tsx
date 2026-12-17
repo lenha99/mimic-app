@@ -42,7 +42,7 @@ export function ReelsWelcome() {
         <span aria-hidden="true">🦜</span>
         <span>
           <b>{t("음감 게임 시작", "Play the Ear Game")}</b>
-          <small>{t("듣고 탭만 · 마이크 X · 너의 귀는 몇 등급?", "Listen & tap · no mic · how sharp are your ears?")}</small>
+          <small>{t("듣고 탭만 · 마이크 X · 1분 청음 테스트", "Listen & tap · no mic · 1-minute ear test")}</small>
         </span>
         <i aria-hidden="true">▶</i>
       </Link>

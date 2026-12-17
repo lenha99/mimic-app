@@ -115,12 +115,14 @@ export async function promptInstall(): Promise<"accepted" | "dismissed" | "unava
 }
 
 /**
- * 하이드레이션보다 먼저 돌아야 하는 인라인 스크립트. beforeinstallprompt 는 페이지가
+ * 하이드레이션보다 먼저 돌아야 하는 인라인 스크립트. preventDefault 는 하지 않는다(12/18) — 막으면 크롬이 스스로
+ * 띄우는 설치 안내까지 사라져서, 우리 배너를 못 본 사람은 설치할 길이 없었다. 이벤트는 잡아 둬도 나중에 prompt() 된다.
+ * beforeinstallprompt 는 페이지가
  * 뜨자마자 한 번 오고 다시 안 오기 때문에 React 가 붙기 전에 잡아 둔다.
  * 서비스 워커 등록도 여기서 한다 — 설치 조건이자 오프라인 안내용이다.
  */
 export const INSTALL_BOOTSTRAP = `
-window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__mimicInstall=e;window.dispatchEvent(new Event("mimic:installable"))});
+window.addEventListener("beforeinstallprompt",function(e){window.__mimicInstall=e;window.dispatchEvent(new Event("mimic:installable"))});
 window.addEventListener("appinstalled",function(){window.__mimicInstall=null});
 if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(function(){})})}
 `;
