@@ -50,17 +50,23 @@ export function StoryShare({ data, toast, place }: { data: StoryData; toast: (s:
   const lang = useLang();
   const file = useRef<File | null>(null);
   const [done, setDone] = useState(false);
+  /** 카드 그림 — loading 동안 누르면 기다려 달라고만 한다(공유 창은 탭 직후에만 열린다). */
+  const [ready, setReady] = useState<"loading" | "ok" | "failed">("loading");
   const img = `/api/og/ear?${storyQuery(data)}&story=1&ui=${lang}`;
 
   useEffect(() => {
     let alive = true;
     file.current = null;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setReady("loading");
     fetch(img)
       .then((r) => (r.ok ? r.blob() : null))
       .then((b) => {
-        if (alive && b) file.current = new File([b], "mimic-ear-report.png", { type: "image/png" });
+        if (!alive) return;
+        if (b) file.current = new File([b], "mimic-ear-report.png", { type: "image/png" });
+        setReady(b ? "ok" : "failed");
       })
-      .catch(() => {});
+      .catch(() => alive && setReady("failed"));
     return () => {
       alive = false;
     };
@@ -87,13 +93,12 @@ export function StoryShare({ data, toast, place }: { data: StoryData; toast: (s:
       return;
     }
 
-    let f = file.current;
-    if (!f) {
-      try {
-        const b = await fetch(img).then((r) => r.blob());
-        f = new File([b], "mimic-ear-report.png", { type: "image/png" });
-      } catch {}
+    // 공유 창은 탭 직후(사용자 동작 안)에만 열린다 — 그림을 여기서 기다리면 아이폰이 막는다.
+    if (ready === "loading") {
+      toast(t("카드 만드는 중… 1초 뒤에 다시 눌러 주세요", "Making your card… tap again in a second"));
+      return;
     }
+    const f = file.current;
     if (f && navigator.canShare?.({ files: [f] })) {
       try {
         await navigator.share({ files: [f] });
@@ -113,7 +118,7 @@ export function StoryShare({ data, toast, place }: { data: StoryData; toast: (s:
     <div className={styles.storyBox}>
       <button type="button" className={styles.storyBtn} onClick={() => void go()}>
         {t("인스타 스토리에 올리기", "Post to Instagram Story")}
-        <small>{t("청음 리포트 카드 · 링크는 자동 복사", "Ear report card · link auto-copied")}</small>
+        <small>{ready === "loading" ? t("카드 만드는 중…", "Making your card…") : t("청음 리포트 카드 · 링크는 자동 복사", "Ear report card · link auto-copied")}</small>
       </button>
       {done ? (
         <ol className={styles.storySteps}>
