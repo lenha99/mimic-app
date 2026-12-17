@@ -33,6 +33,9 @@ import { playSeq, sfx, unlockAudio } from "@/lib/ear-audio";
 import { track } from "@/lib/track";
 import { decidePop, liveRank, loadRankName, newPopState, type Board, type RankPop } from "@/lib/ear-rank";
 import { IntroRank, NextTitle, RankCard, loadBoard, submitRun, type Submitted } from "./rank-card";
+import { InstallBanner } from "@/components/install-banner";
+import { InappBar } from "@/components/inapp-bar";
+import { detectInstallEnv } from "@/lib/install";
 import styles from "./ear.module.css";
 
 type Phase = "intro" | "listen" | "answer" | "feedback" | "continue" | "over";
@@ -116,7 +119,14 @@ export default function EarGame() {
       setVs({ seed, score: Math.max(0, Math.round(score)), name: (qs.get("n") ?? "").slice(0, 16) });
     }
     if (!isTune) track("ear_view", { via: qs.get("vs") ? "vs" : "solo" });
-    void loadBoard().then((b) => alive.current && setBoard(b));
+    // 앱 안 브라우저는 첫 요청이 곧잘 끊긴다 — 두 번 더 해 본다.
+    void (async () => {
+      for (let i = 0; i < 3 && alive.current; i++) {
+        const b = await loadBoard();
+        if (b) return void (alive.current && setBoard(b));
+        await new Promise((r) => window.setTimeout(r, 1200 * (i + 1)));
+      }
+    })();
     return () => {
       alive.current = false;
       cancelAnimationFrame(raf.current);
@@ -195,13 +205,17 @@ export default function EarGame() {
     setResult({ run: r, before, after, rankBefore: board?.me?.rank ?? null });
     if (tune) return;
     track("ear_end", { meme_id: `${r.score}.${r.correct}.${r.index}.${r.topLevel}.${r.bestCombo}`, via: title });
-    if (r.score <= 0 || !board) return;
+    // 랭킹판을 못 받았어도(인앱 브라우저 첫 요청 실패 등) 기록은 보낸다 — 실패하면 한 번 더.
+    if (r.score <= 0) return;
     setSubmitted("pending");
-    void submitRun(r, viewer?.nickname ?? loadRankName()).then((res) => {
+    const name = viewer?.nickname ?? loadRankName();
+    void submitRun(r, name)
+      .then((res) => res ?? new Promise<Submitted>((ok) => window.setTimeout(() => ok(submitRun(r, name)), 1500)))
+      .then((res) => {
       if (!alive.current) return;
       setSubmitted(res);
-      if (res && res !== "pending" && res.week) setBoard((b) => (b ? { ...res.week!, others: b.others } : b));
-    });
+        if (res && res !== "pending" && res.week) setBoard((b) => ({ ...res.week!, others: b?.others }));
+      });
   }, [tune, board, viewer]);
 
   const pick = useCallback(
@@ -339,7 +353,11 @@ export default function EarGame() {
     // 이어하기는 "보내기 창에서 카톡 등을 골라 보냈다"만 인정한다(12/17) — 링크 복사로는 안 된다.
     // 웹은 실제로 전송됐는지까지는 알 수 없다. 보내기 창에서 앱을 고르고 끝냈을 때(share 가 성공으로 끝남)를 보낸 것으로 본다.
     if (typeof navigator.share !== "function") {
-      showToast(t("이 브라우저는 보내기 창이 안 열려요 — 폰에서 하면 이어할 수 있어요", "This browser can't open the share sheet — try on your phone"));
+      showToast(
+        detectInstallEnv().kind === "inapp"
+          ? t("이 앱 안에서는 보내기 창이 안 열려요 — Safari·Chrome으로 열면 이어할 수 있어요", "No share sheet in this in-app browser — open in Safari/Chrome")
+          : t("이 브라우저는 보내기 창이 안 열려요 — 폰에서 하면 이어할 수 있어요", "This browser can't open the share sheet — try on your phone"),
+      );
       return;
     }
     setSharing(true);
@@ -399,6 +417,7 @@ export default function EarGame() {
     if (!tune) track("ear_share", { via: title.id });
     const r = await shareLink(url, text);
     if (r === "copied") showToast(t("도전장 링크를 복사했어요. 단톡방에 붙여 넣어 보세요!", "Challenge link copied. Paste it in your group chat!"));
+    else if (r === "failed" && detectInstallEnv().kind === "inapp") showToast(t("이 앱 안에서는 공유가 막혀요 — 위의 '브라우저로 열기'로 열어 주세요", "Sharing is blocked here — open in your browser first"));
   };
 
   /* --- 화면 ---------------------------------------------------------------- */
@@ -431,7 +450,15 @@ export default function EarGame() {
             <li>🔥 {t(`${cfg.feverAt}연속 정답이면 피버 — 점수 2배`, `${cfg.feverAt} in a row = FEVER ×2`)}</li>
             <li>⚡ {t("빨리 누를수록 점수가 더", "Faster taps score more")}</li>
           </ul>
-          {board && board.total > 0 && <IntroRank board={board} />}
+          <InappBar />
+          {board && board.total > 0 ? (
+            <IntroRank board={board} />
+          ) : (
+            <Link href="/ear/rank" className={styles.introRank}>
+              <span>🏆 {t("이번 주 랭킹", "This week's ranking")}</span>
+              <b>{t("랭킹 보기 →", "See ranking →")}</b>
+            </Link>
+          )}
           <button type="button" className={styles.start} onClick={() => void start()}>
             {vs ? t("도전 수락 ▶", "Accept ▶") : t("시작 ▶", "Start ▶")}
           </button>
@@ -759,6 +786,9 @@ function ResultView({
         <NextTitle finest={run.finest} />
 
         {submitted && <RankCard submitted={submitted} board={board} run={run} rankBefore={result.rankBefore} />}
+
+        <InappBar />
+        <InstallBanner skipInapp note={t("내 순위 이어 가기 · 아이콘 한 번에 다시 도전", "Keep your rank · replay in one tap")} />
 
         {vs && (
           <p className={run.score > vs.score ? styles.vsWin : styles.vsLose}>

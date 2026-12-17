@@ -12,6 +12,12 @@ export function clientId(): string {
     const k = "mimic.cid";
     let v = localStorage.getItem(k);
     if (!v) {
+      // 인앱 브라우저에서 넘어온 길이면(openInBrowser 가 ?cid= 를 붙인다) 그 기기값을 이어받는다.
+      const from = new URLSearchParams(location.search).get("cid");
+      if (from && /^[a-z0-9]{8,40}$/.test(from)) {
+        localStorage.setItem(k, from);
+        return from;
+      }
       v = Math.random().toString(36).slice(2) + Date.now().toString(36);
       localStorage.setItem(k, v);
     }

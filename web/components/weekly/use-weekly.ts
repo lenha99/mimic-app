@@ -109,7 +109,25 @@ export async function shareLink(url: string, text: string): Promise<"shared" | "
     await navigator.clipboard.writeText(`${text}\n${url}`);
     return "copied";
   } catch {
-    return "failed";
+    // 인스타 등 앱 안 브라우저는 clipboard API 가 막혀 있다 — 옛 방식(선택 후 복사)으로 한 번 더.
+    return legacyCopy(`${text}\n${url}`) ? "copied" : "failed";
+  }
+}
+
+function legacyCopy(s: string): boolean {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = s;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:0;opacity:0;font-size:16px";
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, s.length);
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
   }
 }
 

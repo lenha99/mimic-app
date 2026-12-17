@@ -133,7 +133,10 @@ export type TrackKind =
   | "ear_continue"
   | "ear_continue_skip"
   // 릴스에서 옴(12/16) — /go 단축 주소(via=목적지) · 홈의 "바로 해 보기"(via=home, home_ear …)
-  | "arrive_ig";
+  | "arrive_ig"
+  // 앱 안 브라우저 안내 줄 — 보임(inapp_bar) → 바깥 브라우저로 열기 누름(inapp_open). via=앱.OS
+  | "inapp_bar"
+  | "inapp_open";
 
 const URL_ =
   process.env.NEXT_PUBLIC_TRACK_URL ?? "https://lenha99--meme-scoring-track.modal.run";
