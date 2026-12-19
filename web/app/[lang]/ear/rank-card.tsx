@@ -19,7 +19,11 @@ export async function loadBoard(scope: "week" | "all" = "week", others = true): 
     // 인스타에서 막 넘어왔으면 그쪽 기록을 먼저 합친다 — 안 그러면 처음 보는 판에 "다른 사람"으로 나온다.
     await mergeCarriedId();
     const r = await fetch(`/api/ear/rank?scope=${scope}&client=${clientId()}${others ? "&others=1" : ""}`, { cache: "no-store" });
-    return r.ok ? ((await r.json()) as Board) : null;
+    if (!r.ok) return null;
+    const b = (await r.json()) as Board;
+    // 다른 브라우저(인스타 안 등)에서 정한 이름이 서버에 있으면 이 기기에도 둔다 — 도전장·스토리에 그 이름이 실리게.
+    if (b.me && !b.me.anon && !isAnonName(b.me.name) && !loadRankName()) saveRankName(b.me.name);
+    return b;
   } catch {
     return null;
   }
@@ -54,7 +58,8 @@ export function IntroRank({ board }: { board: Board }) {
         <small>{board.me ? t(`내 순위 ${board.me.rank}등 / ${board.total}명`, `You: #${board.me.rank} of ${board.total}`) : t(`${board.total}명 도전 중 · 랭킹 보기 →`, `${board.total} players · see ranking →`)}</small>
       </Link>
       {/* 다시 들어와도 판을 안 끝내고 바로 이름을 바꿀 수 있게(12/20) */}
-      {board.me && <NameEdit current={board.me.name} />}
+      {/* 아직 한 판도 안 했어도 미리 이름을 정해 둘 수 있다 — 첫 기록부터 그 이름으로 오른다. */}
+      <NameEdit current={board.me?.name ?? (loadRankName() || "익명")} anon={board.me ? Boolean(board.me.anon) : !loadRankName()} />
     </div>
   );
 }
@@ -68,7 +73,9 @@ export const isAnonName = (name: string) => /^익명|^Anon/i.test(name);
  * 예전엔 결과 화면 맨 아래 작은 글자 하나뿐이라 다시 들어오면 못 바꿨다.
  * 손님: 이름이 아직 "익명 #…"이면 prompt 일 때 입력칸을 펼쳐 둔다. 로그인: 이름 = 계정 닉네임(프로필에서).
  */
-export function NameEdit({ current, prompt, onSaved }: { current: string; prompt?: boolean; onSaved?: (name: string) => void }) {
+/** ask: 입력칸 위 문구(기본 "랭킹에 쓸 이름을 정해 주세요"). */
+/** anon: 아직 자기 이름이 없다(자동 이름으로 보이는 중). 안 주면 "익명…"인지로 가린다. */
+export function NameEdit({ current, anon: anonIn, prompt, onSaved, ask }: { current: string; anon?: boolean; prompt?: boolean; onSaved?: (name: string) => void; ask?: string }) {
   const t = useT();
   const viewer = useViewer();
   const [shown, setShown] = useState<string | null>(null);
@@ -77,7 +84,7 @@ export function NameEdit({ current, prompt, onSaved }: { current: string; prompt
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const now = shown ?? current;
-  const anon = isAnonName(now);
+  const anon = shown !== null ? !shown : (anonIn ?? isAnonName(now));
 
   useEffect(() => {
     // 손님이 아직 이름이 없으면 결과 화면에서 바로 펼친다 — 판을 몇 번 해도 정할 곳이 보이게.
@@ -85,10 +92,14 @@ export function NameEdit({ current, prompt, onSaved }: { current: string; prompt
     if (prompt && anon && !viewer?.loggedIn && !loadRankName()) setEditing(true);
   }, [prompt, anon, viewer?.loggedIn]);
 
+  // 로그인했으면 랭킹 이름 = 계정 닉네임. 어디서 바꾸는지 보이게 늘 한 줄 둔다(12/20 — 앱에서 못 찾았다).
   if (viewer?.loggedIn) {
-    return viewer.nickname ? null : (
+    return (
       <Link href="/profile" className={styles.nameChip}>
-        ✏️ {t("닉네임을 정하면 랭킹에 그 이름으로 나와요 →", "Set a nickname to show it on the ranking →")}
+        ✏️{" "}
+        {viewer.nickname
+          ? t(`랭킹 이름: ${viewer.nickname} · 프로필에서 바꾸기 →`, `Ranking name: ${viewer.nickname} · change in profile →`)
+          : t("닉네임을 정하면 랭킹에 그 이름으로 나와요 →", "Set a nickname to show it on the ranking →")}
       </Link>
     );
   }
@@ -123,7 +134,7 @@ export function NameEdit({ current, prompt, onSaved }: { current: string; prompt
           void save();
         }}
       >
-        {anon && <p className={styles.nameAsk}>{t("랭킹에 쓸 이름을 정해 주세요", "Pick a name for the ranking")}</p>}
+        {anon && <p className={styles.nameAsk}>{ask ?? t("랭킹에 내 이름으로 올라가기", "Show up under your own name")}</p>}
         <span className={styles.nameEdit}>
           <input
             value={name}
@@ -154,7 +165,7 @@ export function NameEdit({ current, prompt, onSaved }: { current: string; prompt
         setEditing(true);
       }}
     >
-      ✏️ {anon ? t(`${now} → 내 이름 정하기`, `${now} → set my name`) : t(`이름: ${now} · 바꾸기`, `Name: ${now} · change`)}
+      ✏️ {anon && now === "익명" ? t("랭킹에 쓸 내 이름 정하기", "Pick my ranking name") : anon ? t(`지금 이름: ${now} · 내 이름으로 바꾸기`, `Now: ${now} · use my own name`) : t(`이름: ${now} · 바꾸기`, `Name: ${now} · change`)}
     </button>
   );
 }
@@ -230,6 +241,8 @@ export function RankCard({
   const pct = topPct(me.rank, week.total);
   const up = rankBefore !== null && me.rank < rankBefore ? rankBefore - me.rank : 0;
   const debut = rankBefore === null && board?.me == null;
+  /** 손님이 아직 이름이 없다 — 남들 판엔 안 보이니 맨 위에서 이름부터 */
+  const unnamed = Boolean(me.anon ?? isAnonName(me.name)) && !named;
   return (
     <section className={styles.rankCard}>
       <div className={styles.rankHead}>
@@ -239,6 +252,18 @@ export function RankCard({
         </p>
         {pct !== null && <span className={styles.pct}>{t(`상위 ${pct}%`, `Top ${pct}%`)}</span>}
       </div>
+      {unnamed && (
+        <NameEdit
+          current={me.name}
+          anon
+          prompt
+          ask={t(`지금 ${me.rank}등! 랭킹엔 '${me.name}'(으)로 떠 있어요 — 내 이름으로 바꿔요`, `#${me.rank}! You show up as '${me.name}' — use your own name`)}
+          onSaved={(n) => {
+            setNamed(n || null);
+            onName?.(n);
+          }}
+        />
+      )}
       {(up > 0 || debut) && <p className={styles.rankUp}>{debut ? t("🎉 랭킹 첫 등록!", "🎉 You're on the board!") : t(`▲ ${up}계단 올라갔어요`, `▲ Up ${up}`)}</p>}
       {run.score < me.score && <p className={styles.rankNote}>{t(`이번 주 내 최고 ${me.score.toLocaleString()}점 기준`, `Based on your best: ${me.score.toLocaleString()}`)}</p>}
       {week.next && (
@@ -248,14 +273,13 @@ export function RankCard({
         </p>
       )}
       <RankList lines={named ? week.lines.map((l) => (!isGap(l) && l.me ? { ...l, name: named } : l)) : week.lines} />
-      <NameEdit
-        current={me.name}
-        prompt
+      {!unnamed && <NameEdit
+        current={named ?? me.name}
         onSaved={(n) => {
           setNamed(n || null);
           onName?.(n);
         }}
-      />
+      />}
       <div className={styles.rankFoot}>
         <Link href="/ear/rank" className={styles.linkBtn}>
           {t("전체 랭킹 →", "Full ranking →")}

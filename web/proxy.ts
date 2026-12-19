@@ -52,7 +52,8 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  await supabase.auth.getUser();
+  // 로그인 쿠키(sb-…)가 없으면 갱신할 세션도 없다 — 방문자 거의 전부가 손님이라 여기서 CPU 를 가장 많이 썼다(12/20).
+  if (request.cookies.getAll().some((c) => c.name.startsWith("sb-"))) await supabase.auth.getUser();
   return response;
 }
 

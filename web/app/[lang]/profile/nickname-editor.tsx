@@ -39,6 +39,12 @@ export function NicknameEditor({ userId, initialNickname }: { userId: string; in
       );
       return;
     }
+    // 음감 랭킹의 내 줄 이름도 같이 — 안 그러면 다음 판을 할 때까지 옛 이름(또는 자동 이름)으로 남는다.
+    void fetch("/api/ear/rank/name", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: trimmed }),
+    }).catch(() => {});
     setEditing(false);
     router.refresh();
   };

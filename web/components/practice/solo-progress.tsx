@@ -1,5 +1,6 @@
 "use client";
 
+import { markPassActive } from "@/components/pass/use-pass";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useT } from "@/components/lang";
@@ -24,6 +25,7 @@ export type SoloResult = {
 };
 
 export async function reportTake(typeId: string | null | undefined): Promise<SoloResult | null> {
+  markPassActive();
   try {
     const res = await fetch("/api/pass/activity", {
       method: "POST",

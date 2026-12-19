@@ -143,6 +143,8 @@ export type TrackKind =
   // 12/20 — 크롬이 설치 창을 아직 안 줘서 "⋮ → 앱 설치"를 펼침(via=자리.환경) · 랭킹 이름 정함
   | "install_help"
   | "ear_name"
+  // 설치한 앱의 "로그인하고 기록 지키기"
+  | "app_login_tap"
   | "inapp_bar"
   | "inapp_open";
 

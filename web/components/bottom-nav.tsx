@@ -45,7 +45,7 @@ export function BottomNav() {
         {TABS.map(({ href, label, icon: Icon, match }) => {
           const on = match(path);
           return (
-            <Link key={href} href={href} className={on ? styles.tabOn : styles.tab} aria-current={on ? "page" : undefined}>
+            <Link key={href} href={href} prefetch={false} className={on ? styles.tabOn : styles.tab} aria-current={on ? "page" : undefined}>
               <Icon />
               <span>{t(label[0], label[1])}</span>
               {href === "/me" && unread > 0 && <i className={styles.dot} aria-label={t(`새 알림 ${unread}개`, `${unread} new`)} />}

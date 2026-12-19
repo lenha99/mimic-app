@@ -74,7 +74,7 @@ export function VoiceStories({ entries }: { entries: { id: string; name: string;
         <small>{t("내 목소리", "Your voice")}</small>
       </Link>
       {sorted.map((e) => (
-        <Link key={e.id} href={`/weekly/e/${e.id}`} className={styles.story} onClick={() => markHeard(e.id)}>
+        <Link key={e.id} href={`/weekly/e/${e.id}`} prefetch={false} className={styles.story} onClick={() => markHeard(e.id)}>
           <span className={`${styles.ring} ${heard.has(e.id) ? styles.ringSeen : ""}`}>
             {/* 스토리엔 "안 들음" 링 하나만 — 패스 프레임까지 돌면 링이 두 겹이라 뭐가 뭔지 모른다. 레벨은 아래 알약으로. */}
             <VoiceAvatar avatar={normalizeAvatar(e.avatar)} size={58} />

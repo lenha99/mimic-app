@@ -33,9 +33,10 @@ import {
 import { playSeq, sfx, unlockAudio } from "@/lib/ear-audio";
 import { track } from "@/lib/track";
 import { decidePop, liveRank, loadRankName, newPopState, topPct, type Board, type RankPop } from "@/lib/ear-rank";
-import { IntroRank, NextTitle, RankCard, loadBoard, submitRun, type Submitted } from "./rank-card";
+import { IntroRank, NameEdit, NextTitle, RankCard, loadBoard, submitRun, type Submitted } from "./rank-card";
 import { arrivedFromInapp, InstallBanner } from "@/components/install-banner";
 import { InappBar } from "@/components/inapp-bar";
+import { AppLoginCard } from "@/components/app-login-card";
 import { detectInstallEnv } from "@/lib/install";
 import { StoryShare, readStory, returnHref, type StoryData } from "./story-share";
 import styles from "./ear.module.css";
@@ -349,7 +350,7 @@ export default function EarGame() {
   const challengeUrl = (r: Run) => {
     const title = titleFor(r.finest);
     const query = cardQuery(
-      { score: r.score, title: title.id, combo: r.bestCombo, seed: r.seed, name: viewer?.nickname ?? "", lang },
+      { score: r.score, title: title.id, combo: r.bestCombo, seed: r.seed, name: viewer?.nickname ?? loadRankName(), lang },
       clientId().slice(0, 12),
     );
     return { url: `${location.origin}/ear/c?${query}`, title };
@@ -417,7 +418,7 @@ export default function EarGame() {
   const share = async () => {
     if (!result) return;
     const title = titleFor(result.run.finest);
-    const name = viewer?.nickname ?? "";
+    const name = viewer?.nickname ?? loadRankName();
     const query = cardQuery(
       { score: result.run.score, title: title.id, combo: result.run.bestCombo, seed: result.run.seed, name, lang },
       clientId().slice(0, 12),
@@ -492,14 +493,19 @@ export default function EarGame() {
             <li>⚡ {t("빨리 누를수록 점수가 더", "Faster taps score more")}</li>
           </ul>
           <InappBar />
+          <AppLoginCard place="ear.intro" />
           {!carried && !arrived && <InstallBanner skipInapp place="ear.intro" note={t("아이콘 한 번에 다시 도전 · 내 순위 그대로", "Replay in one tap · keep your rank")} />}
           {board && board.total > 0 ? (
             <IntroRank board={board} />
           ) : (
-            <Link href="/ear/rank" className={styles.introRank}>
-              <span>🏆 {t("이번 주 랭킹", "This week's ranking")}</span>
-              <b>{t("랭킹 보기 →", "See ranking →")}</b>
-            </Link>
+            <>
+              <Link href="/ear/rank" className={styles.introRank}>
+                <span>🏆 {t("이번 주 랭킹", "This week's ranking")}</span>
+                <b>{t("랭킹 보기 →", "See ranking →")}</b>
+              </Link>
+              {/* 판이 비어 있어도(월요일 새로 시작) 첫 판 전에 이름을 정할 수 있게. 랭킹 서버가 없으면(board=null) 안 띄운다. */}
+              {board && <NameEdit current={loadRankName() || "익명"} anon={!loadRankName()} />}
+            </>
           )}
           <button type="button" className={styles.start} onClick={() => void start()}>
             {vs ? t("도전 수락 ▶", "Accept ▶") : t("시작 ▶", "Start ▶")}
@@ -540,7 +546,7 @@ export default function EarGame() {
         board={board}
         toast={toast}
         showToast={showToast}
-        name={viewer?.nickname ?? ""}
+        name={viewer?.nickname ?? loadRankName()}
       />
     );
   }
@@ -804,7 +810,7 @@ function ResultView({
   /** 이 화면에서 정한 랭킹 이름 — 인스타 안이면 그 이름으로 "앱에 저장" 안내 */
   const [savedName, setSavedName] = useState("");
   const weekMe = submitted && submitted !== "pending" ? (submitted.week?.me ?? null) : null;
-  const rankName = weekMe && !/^익명|^Anon/i.test(weekMe.name) ? weekMe.name : "";
+  const rankName = weekMe && !weekMe.anon && !/^익명|^Anon/i.test(weekMe.name) ? weekMe.name : "";
   const story: StoryData = {
     score: run.score,
     title: title.id,
@@ -820,6 +826,16 @@ function ResultView({
     n: run.index,
   };
   // 스토리 버튼은 순위 계산이 끝난 뒤에 그린다 — 카드 그림을 한 번만 받게.
+  // 랭킹 카드 자리는 순위가 처음 온 순간 한 번 정한다(이름을 정한 뒤 카드가 옮겨 다시 그려지지 않게).
+  const [order, setOrder] = useState<"rank" | "story" | null>(null);
+  const weekAnon = weekMe ? Boolean(weekMe.anon ?? /^익명|^Anon/i.test(weekMe.name)) : null;
+  useEffect(() => {
+    if (order !== null || weekAnon === null) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOrder(weekAnon && !name ? "rank" : "story");
+  }, [order, weekAnon, name]);
+  const rankFirst = order === "rank";
+  const rankCard = submitted ? <RankCard submitted={submitted} board={board} run={run} rankBefore={result.rankBefore} onName={setSavedName} /> : null;
 
   // 점수가 촤르르 올라간다 — 0.8초.
   useEffect(() => {
@@ -852,11 +868,13 @@ function ResultView({
 
         <NextTitle finest={run.finest} />
 
+        {/* 아직 이름이 없으면 랭킹(이름 정하기)이 스토리보다 먼저 — 이름이 없으면 남들 판에 안 보이고, 스토리 카드에도 이름이 찍힌다. */}
+        {rankFirst && rankCard}
         {submitted !== "pending" && <StoryShare data={story} toast={showToast} place="result" />}
-
-        {submitted && <RankCard submitted={submitted} board={board} run={run} rankBefore={result.rankBefore} onName={setSavedName} />}
+        {!rankFirst && rankCard}
 
         <InappBar href={returnHref(story)} name={savedName || rankName} />
+        <AppLoginCard place="ear.result" />
         <InstallBanner
           skipInapp
           variant="card"

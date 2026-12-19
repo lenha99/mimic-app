@@ -6,7 +6,7 @@
  */
 export type RankScope = "week" | "all";
 
-export type RankRow = { rank: number; name: string; score: number; title: string; me: boolean };
+export type RankRow = { rank: number; name: string; score: number; title: string; me: boolean; anon?: boolean };
 /** 줄 사이에 접힌 사람 수 */
 export type RankGap = { gap: number };
 export type RankLine = RankRow | RankGap;
@@ -16,7 +16,8 @@ export type Board = {
   week: string;
   total: number;
   lines: RankLine[];
-  me: { rank: number; score: number; name: string } | null;
+  /** anon: 아직 이름을 안 정해 자동 이름(autoName)으로 보이는 중 */
+  me: { rank: number; score: number; name: string; anon?: boolean } | null;
   /** 바로 위 사람(나를 빼고 나보다 높은 사람 중 가장 낮은) — "N등까지 M점" */
   next: { rank: number; name: string; score: number } | null;
   /** 판 도중 실시간 순위용 — 나를 뺀 다른 사람들 [점수, 이름], 높은 순(이번 주만, 앞쪽 300명) */
@@ -178,4 +179,20 @@ export function mergeRows(src: ScoreRow[], dst: ScoreRow[], to: string): (ScoreR
       updated_at: s.score > d.score ? s.updated_at : d.updated_at,
     };
   });
+}
+
+/* --- 자동 이름 ------------------------------------------------------------- */
+
+const ADJ = ["새벽의", "퇴근한", "출근길", "조용한", "졸린", "느긋한", "수줍은", "진지한", "무심한", "몰래 듣는", "귀 밝은", "한쪽 이어폰", "야근 중인", "주말의", "비 오는 날", "카페의"];
+const NOUN = ["드러머", "베이시스트", "보컬", "기타리스트", "피아니스트", "코러스", "막내 엔지니어", "튜너", "메트로놈", "디제이", "작곡가", "합창단원", "버스커", "음향감독"];
+
+/**
+ * 이름을 안 정한 사람의 랭킹 이름(12/20). "익명 #1859"가 판을 채우면 죽은 판처럼 보인다 — 사람은 그대로 두고
+ * 이름만 "새벽의 드러머 37"처럼. 기기(owner)마다 늘 같다. 본인 화면엔 "내 이름 정하기"가 따로 뜬다.
+ */
+export function autoName(owner: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < owner.length; i++) h = Math.imul(h ^ owner.charCodeAt(i), 16777619);
+  h >>>= 0;
+  return `${ADJ[h % ADJ.length]} ${NOUN[Math.floor(h / ADJ.length) % NOUN.length]} ${String(Math.floor(h / 997) % 100).padStart(2, "0")}`;
 }

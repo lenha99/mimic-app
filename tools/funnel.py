@@ -80,6 +80,10 @@ FUNNELS = [
         ("install_tap", "설치 버튼 누름", None),
         ("app_installed", "설치 끝남(크롬)", None),
     ]),
+    ("설치한 앱 → 로그인", [
+        ("app_open", "아이콘으로 다시 옴", None),
+        ("app_login_tap", "로그인 누름", None),
+    ]),
     ("음감 게임 · 랭킹 이름", [
         ("ear_end", "한 판 끝", None),
         ("ear_name", "이름 정함", None),
