@@ -57,7 +57,13 @@ export function StoryShare({ data, toast, place }: { data: StoryData; toast: (s:
   useEffect(() => {
     let alive = true;
     file.current = null;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // 앱 안 브라우저(인스타·카톡)는 사진 공유가 막혀 버튼을 누르면 바깥 브라우저로 넘기기만 한다 — 그림을 미리 만들 필요가 없다.
+    // 카드 그림은 서버 CPU 를 가장 많이 먹는다(12/20: 결과 1,305번 중 스토리 버튼 77번, 대부분 인스타 안).
+    if (detectInstallEnv().kind === "inapp") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setReady("ok");
+      return;
+    }
     setReady("loading");
     fetch(img)
       .then((r) => (r.ok ? r.blob() : null))
