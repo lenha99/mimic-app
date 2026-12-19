@@ -2,6 +2,7 @@
   position: relative;
   margin-bottom: 12px;
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   border-radius: 18px;
   background:
@@ -102,4 +103,98 @@
 .card .text small {
   font-size: 12.5px;
   white-space: normal;
+}
+
+/* 크롬이 아직 설치 창을 안 줬을 때 그 자리에 펼치는 두 줄 (12/20) */
+.help {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0 16px 14px 34px;
+  display: grid;
+  gap: 4px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--white);
+}
+.help b {
+  color: var(--volt);
+}
+.helpNote {
+  list-style: none;
+  margin-left: -18px;
+  font-size: 12px;
+  color: var(--ash);
+}
+
+.done {
+  margin: 0;
+  padding: 14px 16px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+/* 인스타에서 막 넘어온 크롬 맨 위 — 여기 온 이유가 설치라서 제일 크게 (12/20) */
+.hero {
+  width: 100%;
+  margin: 0 0 14px;
+  padding: 20px 18px 12px;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 201, 60, 0.5);
+  background:
+    linear-gradient(150deg, rgba(255, 201, 60, 0.26), rgba(255, 122, 69, 0.12) 70%),
+    var(--panel);
+  animation: rise 360ms ease-out;
+}
+.hero .help {
+  padding: 4px 8px 0 26px;
+  text-align: left;
+  justify-self: stretch;
+}
+.hero .helpNote {
+  margin-left: -8px;
+}
+.heroIcon {
+  border-radius: 14px;
+}
+.heroTitle {
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1.35;
+  color: var(--white);
+  word-break: keep-all;
+}
+.heroNote {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ash);
+  word-break: keep-all;
+}
+.heroGo {
+  width: 100%;
+  margin-top: 4px;
+  padding: 15px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--volt);
+  color: var(--on-accent, var(--stage));
+  font: inherit;
+  font-size: 17px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.heroSkip {
+  border: 0;
+  background: none;
+  padding: 6px 4px;
+  color: var(--ash-dim, var(--ash));
+  font: inherit;
+  font-size: 12.5px;
+  text-decoration: underline;
+  cursor: pointer;
 }

@@ -34,7 +34,7 @@ import { playSeq, sfx, unlockAudio } from "@/lib/ear-audio";
 import { track } from "@/lib/track";
 import { decidePop, liveRank, loadRankName, newPopState, topPct, type Board, type RankPop } from "@/lib/ear-rank";
 import { IntroRank, NextTitle, RankCard, loadBoard, submitRun, type Submitted } from "./rank-card";
-import { InstallBanner } from "@/components/install-banner";
+import { arrivedFromInapp, InstallBanner } from "@/components/install-banner";
 import { InappBar } from "@/components/inapp-bar";
 import { detectInstallEnv } from "@/lib/install";
 import { StoryShare, readStory, returnHref, type StoryData } from "./story-share";
@@ -86,6 +86,8 @@ export default function EarGame() {
   const popState = useRef(newPopState());
   /** 앱 안 브라우저(인스타)에서 결과를 들고 넘어왔다(/ear?me=) — 시작 화면 위에 그 결과와 스토리·설치를 먼저 보여 준다. */
   const [carried, setCarried] = useState<StoryData | null>(null);
+  /** 인스타 안에서 "크롬으로 열고 설치"를 눌러 막 넘어왔다 — 맨 위에 큰 설치 판. ios 면 기록 이어짐은 약속하지 않는다. */
+  const [arrived, setArrived] = useState<"android" | "ios" | null>(null);
 
   const endMs = useRef(0);
   const deadline = useRef(0);
@@ -122,6 +124,7 @@ export default function EarGame() {
     if (Number.isInteger(seed) && seed > 0 && Number.isFinite(score)) {
       setVs({ seed, score: Math.max(0, Math.round(score)), name: (qs.get("n") ?? "").slice(0, 16) });
     }
+    if (arrivedFromInapp()) setArrived(/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) ? "ios" : "android");
     const me = qs.get("me");
     if (me) {
       const mq = new URLSearchParams(me);
@@ -443,6 +446,19 @@ export default function EarGame() {
           {stats && stats.best > 0 && <span className={styles.best}>{t(`최고 ${stats.best.toLocaleString()}점`, `Best ${stats.best.toLocaleString()}`)}</span>}
         </nav>
         <section className={styles.intro}>
+          {arrived && (
+            <InstallBanner
+              variant="hero"
+              place="ear.arrive"
+              dismissKey="mimic:install-dismissed:ear-arrive"
+              heading={t("설치하고 랭킹 저장해 봐요!", "Install and keep your rank!")}
+              note={
+                arrived === "android"
+                  ? t("인스타에서 한 기록·이름이 그대로 이어져요 · 아이콘 한 번에 바로 재도전", "Your record and name carry over · replay in one tap")
+                  : t("홈 화면 아이콘 한 번에 바로 재도전 · 무료", "Replay from your home screen in one tap · free")
+              }
+            />
+          )}
           <Coco mood="sing" size={132} />
           <p className="eyebrow">{t("듣고 탭만 하면 돼요 · 마이크 X", "Just listen and tap · no mic")}</p>
           <h1 className={styles.title}>{t("음감 게임", "Ear Game")}</h1>
@@ -455,13 +471,13 @@ export default function EarGame() {
                 {t("방금 기록", "Your last run")} · <b>{carried.score.toLocaleString()}</b>
               </p>
               <StoryShare data={carried} toast={showToast} place="return" />
-              <InstallBanner
+              {!arrived && <InstallBanner
                 variant="card"
                 place="ear.carried"
                 dismissKey="mimic:install-dismissed:ear-result"
                 heading={t("홈 화면에 MIMIC 두기", "Keep MIMIC on your home screen")}
                 note={t("아이콘 한 번에 다시 · 순위·기록 그대로 이어져요", "One tap to replay · rank and record carry over")}
-              />
+              />}
             </div>
           )}
           {vs && (
@@ -476,7 +492,7 @@ export default function EarGame() {
             <li>⚡ {t("빨리 누를수록 점수가 더", "Faster taps score more")}</li>
           </ul>
           <InappBar />
-          {!carried && <InstallBanner skipInapp place="ear.intro" note={t("아이콘 한 번에 다시 도전 · 내 순위 그대로", "Replay in one tap · keep your rank")} />}
+          {!carried && !arrived && <InstallBanner skipInapp place="ear.intro" note={t("아이콘 한 번에 다시 도전 · 내 순위 그대로", "Replay in one tap · keep your rank")} />}
           {board && board.total > 0 ? (
             <IntroRank board={board} />
           ) : (
@@ -785,6 +801,8 @@ function ResultView({
   const diff = before.last !== null ? run.score - before.last : null;
   const badge = effortBadge(before, after, lang);
   const [shown, setShown] = useState(0);
+  /** 이 화면에서 정한 랭킹 이름 — 인스타 안이면 그 이름으로 "앱에 저장" 안내 */
+  const [savedName, setSavedName] = useState("");
   const weekMe = submitted && submitted !== "pending" ? (submitted.week?.me ?? null) : null;
   const rankName = weekMe && !/^익명|^Anon/i.test(weekMe.name) ? weekMe.name : "";
   const story: StoryData = {
@@ -792,7 +810,7 @@ function ResultView({
     title: title.id,
     combo: run.bestCombo,
     seed: run.seed,
-    name: name || rankName,
+    name: name || savedName || rankName,
     lang,
     rank: weekMe?.rank,
     total: weekMe && submitted && submitted !== "pending" ? submitted.week?.total : undefined,
@@ -836,9 +854,9 @@ function ResultView({
 
         {submitted !== "pending" && <StoryShare data={story} toast={showToast} place="result" />}
 
-        {submitted && <RankCard submitted={submitted} board={board} run={run} rankBefore={result.rankBefore} />}
+        {submitted && <RankCard submitted={submitted} board={board} run={run} rankBefore={result.rankBefore} onName={setSavedName} />}
 
-        <InappBar href={returnHref(story)} />
+        <InappBar href={returnHref(story)} name={savedName || rankName} />
         <InstallBanner
           skipInapp
           variant="card"

@@ -1,3 +1,4 @@
+import { mergeOwners } from "@/lib/ear-rank-server";
 import { normalizeAvatar } from "@/lib/avatar";
 import { kstStamp, notify } from "@/lib/notify-server";
 import { afterFollow } from "@/lib/pass-server";
@@ -148,6 +149,8 @@ export async function claimGuest(userId: string, client: string, service: Servic
     }
     // 승급전 기록(11/28)
     await service.from("rank_ups").update({ owner: u }).eq("owner", g);
+    // 음감 게임 랭킹(12/20) — 로그인 전 기록을 계정 한 줄로. 같은 주는 높은 점수.
+    await mergeOwners(g, u);
   } catch {
     // 표가 아직 없거나 실패해도 로그인은 막지 않는다.
   }

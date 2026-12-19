@@ -74,6 +74,16 @@ FUNNELS = [
         ("app_installed", "설치 끝남(크롬)", None),
         ("app_open", "아이콘으로 다시 옴", None),
     ]),
+    # 12/20 — 인스타 → 크롬으로 넘어옴 → 설치. 설치 창이 아직 없으면 메뉴 안내(install_help)
+    ("설치 · 인스타에서 넘어옴", [
+        ("inapp_open", "크롬으로 열기 누름", None),
+        ("install_tap", "설치 버튼 누름", None),
+        ("app_installed", "설치 끝남(크롬)", None),
+    ]),
+    ("음감 게임 · 랭킹 이름", [
+        ("ear_end", "한 판 끝", None),
+        ("ear_name", "이름 정함", None),
+    ]),
     ("애니 명대사", [
         ("anime_view", "들어옴", None),
         ("anime_take", "외침", None),

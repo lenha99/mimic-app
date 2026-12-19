@@ -12,7 +12,7 @@
  *   아이폰 → 공유 → 홈 화면에 추가 (자동 설치 API 가 없다)
  */
 
-import { clientId } from "@/lib/client-id";
+import { withCarriedId } from "@/lib/client-id";
 
 export type InstallEnv =
   | { kind: "installed" }
@@ -67,10 +67,7 @@ export function detectInstallEnv(): InstallEnv {
  */
 export function openInBrowser(env: InstallEnv, href = location.href): boolean {
   // 기기 식별자를 들고 간다 — 인앱과 바깥 브라우저는 저장소가 달라서 안 들고 가면 랭킹 기록이 남남이 된다.
-  const u = new URL(href);
-  const cid = clientId();
-  if (cid) u.searchParams.set("cid", cid);
-  const url = u.toString();
+  const url = withCarriedId(new URL(href)).toString();
   const android = env.kind === "android" || (env.kind === "inapp" && env.os === "android");
   if (android) {
     location.href = chromeIntent(url);

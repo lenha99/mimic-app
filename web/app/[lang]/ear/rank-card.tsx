@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLang, useT } from "@/components/lang";
 import { useViewer } from "@/components/viewer";
-import { clientId } from "@/lib/client-id";
+import { clientId, mergeCarriedId } from "@/lib/client-id";
+import { detectInstallEnv } from "@/lib/install";
+import { track } from "@/lib/track";
 import { centsLabel, titleById, titleFor, TITLES, type Run } from "@/lib/ear";
-import { isGap, saveRankName, topPct, type Board, type RankLine } from "@/lib/ear-rank";
+import { cleanName, isGap, loadRankName, saveRankName, topPct, type Board, type RankLine } from "@/lib/ear-rank";
 import styles from "./ear.module.css";
 
 /** 한 판 올린 결과. "pending" = 보내는 중, null = 실패(랭킹 안 보임). */
@@ -14,6 +16,8 @@ export type Submitted = "pending" | { score: number; week: Board | null; all: { 
 
 export async function loadBoard(scope: "week" | "all" = "week", others = true): Promise<Board | null> {
   try {
+    // 인스타에서 막 넘어왔으면 그쪽 기록을 먼저 합친다 — 안 그러면 처음 보는 판에 "다른 사람"으로 나온다.
+    await mergeCarriedId();
     const r = await fetch(`/api/ear/rank?scope=${scope}&client=${clientId()}${others ? "&others=1" : ""}`, { cache: "no-store" });
     return r.ok ? ((await r.json()) as Board) : null;
   } catch {
@@ -23,6 +27,7 @@ export async function loadBoard(scope: "week" | "all" = "week", others = true): 
 
 export async function submitRun(run: Run, name: string): Promise<Submitted> {
   try {
+    await mergeCarriedId();
     const r = await fetch("/api/ear/rank", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -42,11 +47,115 @@ export function IntroRank({ board }: { board: Board }) {
   const t = useT();
   const first = board.lines.find((l) => !isGap(l) && l.rank === 1);
   return (
-    <Link href="/ear/rank" className={styles.introRank}>
-      <span>🏆 {t("이번 주 1등", "This week's #1")}</span>
-      <b>{first && !isGap(first) ? `${first.name} · ${first.score.toLocaleString()}` : "—"}</b>
-      <small>{board.me ? t(`내 순위 ${board.me.rank}등 / ${board.total}명`, `You: #${board.me.rank} of ${board.total}`) : t(`${board.total}명 도전 중 · 랭킹 보기 →`, `${board.total} players · see ranking →`)}</small>
-    </Link>
+    <div className={styles.introRankWrap}>
+      <Link href="/ear/rank" className={styles.introRank}>
+        <span>🏆 {t("이번 주 1등", "This week's #1")}</span>
+        <b>{first && !isGap(first) ? `${first.name} · ${first.score.toLocaleString()}` : "—"}</b>
+        <small>{board.me ? t(`내 순위 ${board.me.rank}등 / ${board.total}명`, `You: #${board.me.rank} of ${board.total}`) : t(`${board.total}명 도전 중 · 랭킹 보기 →`, `${board.total} players · see ranking →`)}</small>
+      </Link>
+      {/* 다시 들어와도 판을 안 끝내고 바로 이름을 바꿀 수 있게(12/20) */}
+      {board.me && <NameEdit current={board.me.name} />}
+    </div>
+  );
+}
+
+/* --- 랭킹 이름 ------------------------------------------------------------ */
+
+export const isAnonName = (name: string) => /^익명|^Anon/i.test(name);
+
+/**
+ * 랭킹 이름 바꾸기(12/20) — 결과 화면·시작 화면·전체 랭킹 어디서나 같은 것.
+ * 예전엔 결과 화면 맨 아래 작은 글자 하나뿐이라 다시 들어오면 못 바꿨다.
+ * 손님: 이름이 아직 "익명 #…"이면 prompt 일 때 입력칸을 펼쳐 둔다. 로그인: 이름 = 계정 닉네임(프로필에서).
+ */
+export function NameEdit({ current, prompt, onSaved }: { current: string; prompt?: boolean; onSaved?: (name: string) => void }) {
+  const t = useT();
+  const viewer = useViewer();
+  const [shown, setShown] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const now = shown ?? current;
+  const anon = isAnonName(now);
+
+  useEffect(() => {
+    // 손님이 아직 이름이 없으면 결과 화면에서 바로 펼친다 — 판을 몇 번 해도 정할 곳이 보이게.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (prompt && anon && !viewer?.loggedIn && !loadRankName()) setEditing(true);
+  }, [prompt, anon, viewer?.loggedIn]);
+
+  if (viewer?.loggedIn) {
+    return viewer.nickname ? null : (
+      <Link href="/profile" className={styles.nameChip}>
+        ✏️ {t("닉네임을 정하면 랭킹에 그 이름으로 나와요 →", "Set a nickname to show it on the ranking →")}
+      </Link>
+    );
+  }
+
+  const save = async () => {
+    const clean = cleanName(name);
+    setBusy(true);
+    setFailed(false);
+    const r = await fetch("/api/ear/rank/name", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ client: clientId(), name: clean }),
+    }).catch(() => null);
+    setBusy(false);
+    if (!r?.ok) {
+      setFailed(true);
+      return;
+    }
+    saveRankName(clean);
+    track("ear_name", { via: detectInstallEnv().kind });
+    setShown(clean || null);
+    setEditing(false);
+    onSaved?.(clean);
+  };
+
+  if (editing) {
+    return (
+      <form
+        className={styles.nameBox}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        {anon && <p className={styles.nameAsk}>{t("랭킹에 쓸 이름을 정해 주세요", "Pick a name for the ranking")}</p>}
+        <span className={styles.nameEdit}>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={12}
+            placeholder={t("이름 (12자까지)", "Name (up to 12)")}
+            enterKeyHint="done"
+            aria-label={t("랭킹 이름", "Ranking name")}
+          />
+          <button type="submit" disabled={busy || !name.trim()}>
+            {busy ? "…" : t("저장", "Save")}
+          </button>
+        </span>
+        {failed && <small className={styles.nameErr}>{t("저장이 안 됐어요 — 잠시 뒤 다시 눌러 주세요", "Couldn't save — try again in a moment")}</small>}
+        <button type="button" className={styles.linkBtn} onClick={() => setEditing(false)}>
+          {t("나중에", "Later")}
+        </button>
+      </form>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      className={styles.nameChip}
+      onClick={() => {
+        setName(anon ? "" : now);
+        setEditing(true);
+      }}
+    >
+      ✏️ {anon ? t(`${now} → 내 이름 정하기`, `${now} → set my name`) : t(`이름: ${now} · 바꾸기`, `Name: ${now} · change`)}
+    </button>
   );
 }
 
@@ -96,14 +205,23 @@ export function RankList({ lines }: { lines: RankLine[] }) {
 
 /* --- 결과 화면 랭킹 ------------------------------------------------------- */
 
-export function RankCard({ submitted, board, run, rankBefore }: { submitted: Submitted; board: Board | null; run: Run; rankBefore: number | null }) {
+export function RankCard({
+  submitted,
+  board,
+  run,
+  rankBefore,
+  onName,
+}: {
+  submitted: Submitted;
+  board: Board | null;
+  run: Run;
+  rankBefore: number | null;
+  /** 이름을 정하면 — 결과 화면이 그 이름으로 "앱에 저장" 안내를 한다. */
+  onName?: (name: string) => void;
+}) {
   const t = useT();
   const lang = useLang();
-  const viewer = useViewer();
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState("");
-  const [nameNow, setNameNow] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [named, setNamed] = useState<string | null>(null);
 
   if (submitted === "pending") return <section className={styles.rankCard}><p className={styles.rankWait}>🏆 {t("순위 계산 중…", "Ranking…")}</p></section>;
   if (!submitted?.week?.me) return null;
@@ -112,24 +230,6 @@ export function RankCard({ submitted, board, run, rankBefore }: { submitted: Sub
   const pct = topPct(me.rank, week.total);
   const up = rankBefore !== null && me.rank < rankBefore ? rankBefore - me.rank : 0;
   const debut = rankBefore === null && board?.me == null;
-  const myName = nameNow ?? me.name;
-
-  const saveName = async () => {
-    const clean = name.trim().slice(0, 12);
-    setBusy(true);
-    const r = await fetch("/api/ear/rank/name", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ client: clientId(), name: clean }),
-    }).catch(() => null);
-    setBusy(false);
-    if (r?.ok) {
-      saveRankName(clean);
-      setNameNow(clean || null);
-      setEditing(false);
-    }
-  };
-
   return (
     <section className={styles.rankCard}>
       <div className={styles.rankHead}>
@@ -147,21 +247,16 @@ export function RankCard({ submitted, board, run, rankBefore }: { submitted: Sub
           {lang === "ko" && <b>{(week.next.score - me.score + 1).toLocaleString()}점</b>}
         </p>
       )}
-      <RankList lines={week.lines} />
+      <RankList lines={named ? week.lines.map((l) => (!isGap(l) && l.me ? { ...l, name: named } : l)) : week.lines} />
+      <NameEdit
+        current={me.name}
+        prompt
+        onSaved={(n) => {
+          setNamed(n || null);
+          onName?.(n);
+        }}
+      />
       <div className={styles.rankFoot}>
-        {!viewer?.loggedIn &&
-          (editing ? (
-            <span className={styles.nameEdit}>
-              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={12} placeholder={t("랭킹 이름 (12자)", "Name (12 chars)")} autoFocus />
-              <button type="button" onClick={() => void saveName()} disabled={busy}>
-                {t("저장", "Save")}
-              </button>
-            </span>
-          ) : (
-            <button type="button" className={styles.linkBtn} onClick={() => { setName(nameNow ?? ""); setEditing(true); }}>
-              ✏️ {t(`이름: ${myName}`, `Name: ${myName}`)}
-            </button>
-          ))}
         <Link href="/ear/rank" className={styles.linkBtn}>
           {t("전체 랭킹 →", "Full ranking →")}
         </Link>

@@ -513,7 +513,9 @@ WEEKLY = ("weekly_view", "weekly_play", "weekly_like", "enter_open", "weekly_ent
           "ear_view", "ear_start", "ear_end", "ear_retry", "ear_share", "ear_challenge_view",
           # 이어하기 · 릴스 유입 (12/16)
           "ear_continue_open", "ear_continue", "ear_continue_skip", "arrive_ig", "inapp_bar", "inapp_open",
-          "install_tap", "app_installed", "app_open", "ear_story_done")
+          "install_tap", "app_installed", "app_open", "ear_story_done",
+          # 12/20 — 설치 창이 아직 없어 메뉴 안내를 펼침 · 랭킹 이름 정함
+          "install_help", "ear_name")
 
 
 @app.function(image=slim_image, volumes={REF_DIR: volume})

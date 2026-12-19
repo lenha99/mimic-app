@@ -1,6 +1,6 @@
 import { createServiceClient } from "@/lib/supabase/service";
 import { currentWeek, guestName } from "@/lib/weekly";
-import { pickLines, ranked, type Board, type RankRow, type RankScope } from "@/lib/ear-rank";
+import { mergeRows, pickLines, ranked, type Board, type RankRow, type RankScope } from "@/lib/ear-rank";
 
 /** 한 번에 읽는 줄 수 — 이보다 많아지면 아래쪽은 등수만 센다(count). */
 const READ_MAX = 2000;
@@ -62,4 +62,33 @@ export async function submitRun(owner: string, run: { score: number; title: stri
 export async function renameOwner(owner: string, name: string): Promise<boolean> {
   const { error } = await createServiceClient().from("ear_scores").update({ name }).eq("owner", owner);
   return !error;
+}
+
+/**
+ * 한 사람의 두 이름표를 하나로(12/20). from 의 줄을 to 로 옮기고 from 은 지운다.
+ * - 인스타 안(g:A) → 크롬·설치한 앱(g:B): 크롬에 이미 기기값이 있으면 넘어온 값을 못 쓰니 기록을 합친다.
+ * - 로그인 전(g:기기) → 계정(u:계정).
+ * 같은 주가 겹치면 점수·칭호·콤보는 높은 쪽, 판 수는 더하고, 이름은 to 에 있으면 to, 없으면 from.
+ * 옮길 줄이 없으면 아무것도 안 한다. 표가 없거나 실패하면 false.
+ */
+export async function mergeOwners(from: string, to: string): Promise<boolean> {
+  if (from === to) return true;
+  const service = createServiceClient();
+  const cols = "week, score, title, name, combo, plays, updated_at";
+  const { data: src, error } = await service.from("ear_scores").select(cols).eq("owner", from).limit(500);
+  if (error) return false;
+  if (!src?.length) return true;
+  const { data: dst, error: e2 } = await service
+    .from("ear_scores")
+    .select(cols)
+    .eq("owner", to)
+    .in("week", src.map((r) => r.week));
+  if (e2) return false;
+  const rows = mergeRows(src, dst ?? [], to);
+  const fromName = src.find((r) => r.name)?.name ?? "";
+  const { error: e3 } = await service.from("ear_scores").upsert(rows, { onConflict: "week,owner" });
+  if (e3) return false;
+  await service.from("ear_scores").delete().eq("owner", from);
+  if (fromName) await service.from("ear_scores").update({ name: fromName }).eq("owner", to).eq("name", "");
+  return true;
 }
