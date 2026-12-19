@@ -33,7 +33,7 @@ import {
 import { playSeq, sfx, unlockAudio } from "@/lib/ear-audio";
 import { track } from "@/lib/track";
 import { decidePop, liveRank, loadRankName, newPopState, topPct, type Board, type RankPop } from "@/lib/ear-rank";
-import { IntroRank, NextTitle, RankCard, loadBoard, submitRun, type Submitted } from "./rank-card";
+import { IntroRank, NameEdit, NextTitle, RankCard, loadBoard, submitRun, type Submitted } from "./rank-card";
 import { arrivedFromInapp, InstallBanner } from "@/components/install-banner";
 import { InappBar } from "@/components/inapp-bar";
 import { AppLoginCard } from "@/components/app-login-card";
@@ -498,10 +498,14 @@ export default function EarGame() {
           {board && board.total > 0 ? (
             <IntroRank board={board} />
           ) : (
-            <Link href="/ear/rank" className={styles.introRank}>
-              <span>🏆 {t("이번 주 랭킹", "This week's ranking")}</span>
-              <b>{t("랭킹 보기 →", "See ranking →")}</b>
-            </Link>
+            <>
+              <Link href="/ear/rank" className={styles.introRank}>
+                <span>🏆 {t("이번 주 랭킹", "This week's ranking")}</span>
+                <b>{t("랭킹 보기 →", "See ranking →")}</b>
+              </Link>
+              {/* 판이 비어 있어도(월요일 새로 시작) 첫 판 전에 이름을 정할 수 있게. 랭킹 서버가 없으면(board=null) 안 띄운다. */}
+              {board && <NameEdit current={loadRankName() || "익명"} anon={!loadRankName()} />}
+            </>
           )}
           <button type="button" className={styles.start} onClick={() => void start()}>
             {vs ? t("도전 수락 ▶", "Accept ▶") : t("시작 ▶", "Start ▶")}

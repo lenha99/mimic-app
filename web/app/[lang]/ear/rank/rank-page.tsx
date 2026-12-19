@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Coco } from "@/components/brand/coco";
 import { useT } from "@/components/lang";
-import { topPct, type Board } from "@/lib/ear-rank";
+import { loadRankName, topPct, type Board } from "@/lib/ear-rank";
 import { loadBoard, NameEdit, RankList } from "../rank-card";
 import styles from "../ear.module.css";
 
@@ -44,7 +44,10 @@ export function RankPage() {
         {b === undefined ? (
           <p className={styles.rankWait}>{t("불러오는 중…", "Loading…")}</p>
         ) : !b || b.total === 0 ? (
-          <p className={styles.rankWait}>{t("아직 기록이 없어요 — 첫 1등이 돼 보세요!", "No scores yet — be the first!")}</p>
+          <>
+            <p className={styles.rankWait}>{t("아직 기록이 없어요 — 첫 1등이 돼 보세요!", "No scores yet — be the first!")}</p>
+            {b && <NameEdit current={loadRankName() || "익명"} anon={!loadRankName()} />}
+          </>
         ) : (
           <>
             {b.me ? (
