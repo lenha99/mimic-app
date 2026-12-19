@@ -1,32 +1,23 @@
 import { createServiceClient } from "@/lib/supabase/service";
-import { currentWeek, guestName } from "@/lib/weekly";
-import { mergeRows, pickLines, ranked, type Board, type RankRow, type RankScope } from "@/lib/ear-rank";
+import { currentWeek } from "@/lib/weekly";
+import { autoName, mergeRows, pickLines, ranked, type Board, type RankRow, type RankScope } from "@/lib/ear-rank";
 
 /** 한 번에 읽는 줄 수 — 이보다 많아지면 아래쪽은 등수만 센다(count). */
 const READ_MAX = 2000;
 
 export const weekKey = () => currentWeek().id;
 
-const display = (name: string, owner: string) => name || guestName(owner).replace("익명의 목소리", "익명");
+const display = (name: string, owner: string) => name || autoName(owner);
 
 /** 랭킹판. owners = 내 이름표들(로그인이면 u:계정 과 g:기기 둘 다 — 로그인 전 기록도 내 것). 표가 없으면 null. */
 export async function boardFor(scope: RankScope, owners: string[], withOthers = false): Promise<Board | null> {
   const service = createServiceClient();
   const week = scope === "week" ? weekKey() : "all";
-  // 이름 없는(익명) 사람은 남의 랭킹판에 안 보인다(12/20 — 릴스 유입 뒤 판이 "익명 #…"으로 가득 찼다).
-  // 기록은 남아 있어서 이름을 정하는 순간 그 점수로 나타난다. 내 줄은 이름이 없어도 나한테만 보인다.
-  const cols = "owner, name, score, title, updated_at";
-  const [{ data: named, error }, { count: namedCount }, { data: own }] = await Promise.all([
-    service.from("ear_scores").select(cols).eq("week", week).neq("name", "").order("score", { ascending: false }).order("updated_at", { ascending: true }).limit(READ_MAX),
-    service.from("ear_scores").select("owner", { count: "exact", head: true }).eq("week", week).neq("name", ""),
-    owners.length ? service.from("ear_scores").select(cols).eq("week", week).in("owner", owners) : Promise.resolve({ data: [] as never[] }),
+  const [{ data, error }, { count }] = await Promise.all([
+    service.from("ear_scores").select("owner, name, score, title, updated_at").eq("week", week).order("score", { ascending: false }).order("updated_at", { ascending: true }).limit(READ_MAX),
+    service.from("ear_scores").select("owner", { count: "exact", head: true }).eq("week", week),
   ]);
-  if (error || !named) return null;
-  const extra = (own ?? []).filter((r) => !r.name);
-  const data = extra.length
-    ? [...named, ...extra].sort((a, b) => b.score - a.score || a.updated_at.localeCompare(b.updated_at))
-    : named;
-  const count = (namedCount ?? named.length) + extra.length;
+  if (error || !data) return null;
   // 같은 사람(로그인 전후 두 이름표)이 두 줄이면 높은 쪽만.
   const mine = new Set(owners);
   let seenMe = false;
@@ -36,7 +27,7 @@ export async function boardFor(scope: RankScope, owners: string[], withOthers = 
     seenMe = true;
     return true;
   });
-  const all: RankRow[] = ranked(rows.map((r) => ({ name: display(r.name, r.owner), score: r.score, title: r.title, me: mine.has(r.owner) })));
+  const all: RankRow[] = ranked(rows.map((r) => ({ name: display(r.name, r.owner), score: r.score, title: r.title, me: mine.has(r.owner), anon: !r.name })));
   const total = Math.max(count ?? all.length, all.length) - (data.length - rows.length);
   const me = all.find((r) => r.me) ?? null;
   const above = me ? all.filter((r) => !r.me && r.score > me.score) : [];
@@ -46,7 +37,7 @@ export async function boardFor(scope: RankScope, owners: string[], withOthers = 
     week,
     total,
     lines: pickLines(all, total),
-    me: me ? { rank: me.rank, score: me.score, name: me.name } : null,
+    me: me ? { rank: me.rank, score: me.score, name: me.name, anon: me.anon } : null,
     next: nextUp ? { rank: nextUp.rank, name: nextUp.name, score: nextUp.score } : null,
   };
   if (withOthers) board.others = all.filter((r) => !r.me).slice(0, 300).map((r) => [r.score, r.name]);

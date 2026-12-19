@@ -22,7 +22,7 @@ export async function loadBoard(scope: "week" | "all" = "week", others = true): 
     if (!r.ok) return null;
     const b = (await r.json()) as Board;
     // 다른 브라우저(인스타 안 등)에서 정한 이름이 서버에 있으면 이 기기에도 둔다 — 도전장·스토리에 그 이름이 실리게.
-    if (b.me && !isAnonName(b.me.name) && !loadRankName()) saveRankName(b.me.name);
+    if (b.me && !b.me.anon && !isAnonName(b.me.name) && !loadRankName()) saveRankName(b.me.name);
     return b;
   } catch {
     return null;
@@ -59,7 +59,7 @@ export function IntroRank({ board }: { board: Board }) {
       </Link>
       {/* 다시 들어와도 판을 안 끝내고 바로 이름을 바꿀 수 있게(12/20) */}
       {/* 아직 한 판도 안 했어도 미리 이름을 정해 둘 수 있다 — 첫 기록부터 그 이름으로 오른다. */}
-      <NameEdit current={board.me?.name ?? (loadRankName() || "익명")} />
+      <NameEdit current={board.me?.name ?? (loadRankName() || "익명")} anon={board.me ? Boolean(board.me.anon) : !loadRankName()} />
     </div>
   );
 }
@@ -74,7 +74,8 @@ export const isAnonName = (name: string) => /^익명|^Anon/i.test(name);
  * 손님: 이름이 아직 "익명 #…"이면 prompt 일 때 입력칸을 펼쳐 둔다. 로그인: 이름 = 계정 닉네임(프로필에서).
  */
 /** ask: 입력칸 위 문구(기본 "랭킹에 쓸 이름을 정해 주세요"). */
-export function NameEdit({ current, prompt, onSaved, ask }: { current: string; prompt?: boolean; onSaved?: (name: string) => void; ask?: string }) {
+/** anon: 아직 자기 이름이 없다(자동 이름으로 보이는 중). 안 주면 "익명…"인지로 가린다. */
+export function NameEdit({ current, anon: anonIn, prompt, onSaved, ask }: { current: string; anon?: boolean; prompt?: boolean; onSaved?: (name: string) => void; ask?: string }) {
   const t = useT();
   const viewer = useViewer();
   const [shown, setShown] = useState<string | null>(null);
@@ -83,7 +84,7 @@ export function NameEdit({ current, prompt, onSaved, ask }: { current: string; p
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const now = shown ?? current;
-  const anon = isAnonName(now);
+  const anon = shown !== null ? !shown : (anonIn ?? isAnonName(now));
 
   useEffect(() => {
     // 손님이 아직 이름이 없으면 결과 화면에서 바로 펼친다 — 판을 몇 번 해도 정할 곳이 보이게.
@@ -133,7 +134,7 @@ export function NameEdit({ current, prompt, onSaved, ask }: { current: string; p
           void save();
         }}
       >
-        {anon && <p className={styles.nameAsk}>{ask ?? t("이름을 정하면 랭킹에 올라가요", "Pick a name to appear on the ranking")}</p>}
+        {anon && <p className={styles.nameAsk}>{ask ?? t("랭킹에 내 이름으로 올라가기", "Show up under your own name")}</p>}
         <span className={styles.nameEdit}>
           <input
             value={name}
@@ -144,7 +145,7 @@ export function NameEdit({ current, prompt, onSaved, ask }: { current: string; p
             aria-label={t("랭킹 이름", "Ranking name")}
           />
           <button type="submit" disabled={busy || !name.trim()}>
-            {busy ? "…" : t("랭킹에 올리기", "Go on the board")}
+            {busy ? "…" : t("저장", "Save")}
           </button>
         </span>
         {failed && <small className={styles.nameErr}>{t("저장이 안 됐어요 — 잠시 뒤 다시 눌러 주세요", "Couldn't save — try again in a moment")}</small>}
@@ -164,7 +165,7 @@ export function NameEdit({ current, prompt, onSaved, ask }: { current: string; p
         setEditing(true);
       }}
     >
-      ✏️ {anon ? t("이름이 없으면 랭킹에 안 보여요 · 이름 정하기", "No name = hidden from the ranking · set one") : t(`이름: ${now} · 바꾸기`, `Name: ${now} · change`)}
+      ✏️ {anon && now === "익명" ? t("랭킹에 쓸 내 이름 정하기", "Pick my ranking name") : anon ? t(`지금 이름: ${now} · 내 이름으로 바꾸기`, `Now: ${now} · use my own name`) : t(`이름: ${now} · 바꾸기`, `Name: ${now} · change`)}
     </button>
   );
 }
@@ -241,7 +242,7 @@ export function RankCard({
   const up = rankBefore !== null && me.rank < rankBefore ? rankBefore - me.rank : 0;
   const debut = rankBefore === null && board?.me == null;
   /** 손님이 아직 이름이 없다 — 남들 판엔 안 보이니 맨 위에서 이름부터 */
-  const unnamed = isAnonName(me.name) && !named;
+  const unnamed = Boolean(me.anon ?? isAnonName(me.name)) && !named;
   return (
     <section className={styles.rankCard}>
       <div className={styles.rankHead}>
@@ -254,8 +255,9 @@ export function RankCard({
       {unnamed && (
         <NameEdit
           current={me.name}
+          anon
           prompt
-          ask={t(`이름을 정해야 랭킹에 보여요 — 지금 ${me.rank}등 자리!`, `Pick a name to show up at #${me.rank}!`)}
+          ask={t(`지금 ${me.rank}등! 랭킹엔 '${me.name}'(으)로 떠 있어요 — 내 이름으로 바꿔요`, `#${me.rank}! You show up as '${me.name}' — use your own name`)}
           onSaved={(n) => {
             setNamed(n || null);
             onName?.(n);

@@ -806,7 +806,7 @@ function ResultView({
   /** 이 화면에서 정한 랭킹 이름 — 인스타 안이면 그 이름으로 "앱에 저장" 안내 */
   const [savedName, setSavedName] = useState("");
   const weekMe = submitted && submitted !== "pending" ? (submitted.week?.me ?? null) : null;
-  const rankName = weekMe && !/^익명|^Anon/i.test(weekMe.name) ? weekMe.name : "";
+  const rankName = weekMe && !weekMe.anon && !/^익명|^Anon/i.test(weekMe.name) ? weekMe.name : "";
   const story: StoryData = {
     score: run.score,
     title: title.id,
@@ -824,12 +824,12 @@ function ResultView({
   // 스토리 버튼은 순위 계산이 끝난 뒤에 그린다 — 카드 그림을 한 번만 받게.
   // 랭킹 카드 자리는 순위가 처음 온 순간 한 번 정한다(이름을 정한 뒤 카드가 옮겨 다시 그려지지 않게).
   const [order, setOrder] = useState<"rank" | "story" | null>(null);
-  const weekName = weekMe?.name ?? null;
+  const weekAnon = weekMe ? Boolean(weekMe.anon ?? /^익명|^Anon/i.test(weekMe.name)) : null;
   useEffect(() => {
-    if (order !== null || weekName === null) return;
+    if (order !== null || weekAnon === null) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setOrder(/^익명|^Anon/i.test(weekName) && !name ? "rank" : "story");
-  }, [order, weekName, name]);
+    setOrder(weekAnon && !name ? "rank" : "story");
+  }, [order, weekAnon, name]);
   const rankFirst = order === "rank";
   const rankCard = submitted ? <RankCard submitted={submitted} board={board} run={run} rankBefore={result.rankBefore} onName={setSavedName} /> : null;
 

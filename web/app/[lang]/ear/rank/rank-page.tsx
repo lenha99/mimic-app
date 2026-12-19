@@ -62,7 +62,7 @@ export function RankPage() {
               </p>
             )}
             <RankList lines={b.lines} />
-            {b.me && <NameEdit current={b.me.name} />}
+            {b.me && <NameEdit current={b.me.name} anon={b.me.anon} />}
           </>
         )}
         <Link href="/ear" className={styles.start} style={{ textAlign: "center", textDecoration: "none" }}>
