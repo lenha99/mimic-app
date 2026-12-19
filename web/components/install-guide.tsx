@@ -9,7 +9,7 @@ import {
   subscribeInstallPrompt,
   type InstallEnv,
 } from "@/lib/install";
-import { clientId } from "@/lib/client-id";
+import { withCarriedId } from "@/lib/client-id";
 import styles from "./install-guide.module.css";
 
 /**
@@ -29,12 +29,8 @@ export function InstallGuide() {
     setEnv(e);
     // 인스타 등은 "브라우저로 열기"를 사용자가 메뉴에서 누른다 — 그때 지금 주소가 넘어가니 기기값을 주소에 실어 둔다.
     if (e.kind === "inapp") {
-      const cid = clientId();
-      const u = new URL(location.href);
-      if (cid && u.searchParams.get("cid") !== cid) {
-        u.searchParams.set("cid", cid);
-        history.replaceState(history.state, "", u);
-      }
+      // 메뉴로 바깥 브라우저에 옮겨 가도 기록이 이어지게 — 지금 주소에 기기값과 시각을 실어 둔다.
+    history.replaceState(history.state, "", withCarriedId(new URL(location.href)));
     }
     return subscribeInstallPrompt(setCanPrompt);
   }, []);

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Coco } from "@/components/brand/coco";
 import { useT } from "@/components/lang";
 import { topPct, type Board } from "@/lib/ear-rank";
-import { loadBoard, RankList } from "../rank-card";
+import { loadBoard, NameEdit, RankList } from "../rank-card";
 import styles from "../ear.module.css";
 
 /** 전체 랭킹 — 이번 주(월요일 0시 새로 시작) / 역대. 1·2·3등 + 내 앞뒤만, 사이는 접는다. */
@@ -62,6 +62,7 @@ export function RankPage() {
               </p>
             )}
             <RankList lines={b.lines} />
+            {b.me && <NameEdit current={b.me.name} />}
           </>
         )}
         <Link href="/ear" className={styles.start} style={{ textAlign: "center", textDecoration: "none" }}>

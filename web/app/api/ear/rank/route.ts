@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { EAR_DEFAULTS, replayLog, titleFor } from "@/lib/ear";
 import { cleanName, type RankScope } from "@/lib/ear-rank";
-import { boardFor, submitRun } from "@/lib/ear-rank-server";
+import { boardFor, mergeOwners, submitRun } from "@/lib/ear-rank-server";
 import { allow, clientIp, tooMany } from "@/lib/rate-limit";
 
 /**
@@ -39,6 +39,9 @@ export async function POST(req: Request) {
   const client = typeof body.client === "string" && CLIENT.test(body.client) ? body.client : null;
   const { owner, all } = await owners(client);
   if (!owner) return Response.json({ error: "no owner" }, { status: 400 });
+
+  // 로그인했는데 이 기기에 로그인 전 기록이 남아 있으면 계정으로 옮긴다(12/20) — 다른 폰에서 로그인해도 보이게.
+  if (all.length === 2) await mergeOwners(all[1], all[0]).catch(() => false);
 
   const run = replayLog(Number(body.seed), body.log, EAR_DEFAULTS);
   if (!run) return Response.json({ error: "bad log" }, { status: 422 });

@@ -152,3 +152,30 @@ export function decidePop(
   st.lastAt = now;
   return { kind, rank, name };
 }
+
+/* --- 이름표 합치기 --------------------------------------------------------- */
+
+export type ScoreRow = { week: string; score: number; title: string; name: string; combo: number; plays: number; updated_at: string };
+
+/**
+ * 한 사람의 두 이름표(from → to) 줄을 합친 결과(12/20). 같은 주가 겹치면 점수·칭호·콤보는 높은 쪽,
+ * 판 수는 더하고, 이름은 to 에 있으면 to · 없으면 from. 시각은 이긴 점수 쪽(같은 점수 순서가 안 바뀌게).
+ * 칭호 id 는 t0~t7 한 자리라 글자 비교가 곧 높낮이다.
+ */
+export function mergeRows(src: ScoreRow[], dst: ScoreRow[], to: string): (ScoreRow & { owner: string })[] {
+  const have = new Map(dst.map((r) => [r.week, r]));
+  return src.map((s) => {
+    const d = have.get(s.week);
+    if (!d) return { ...s, owner: to };
+    return {
+      owner: to,
+      week: s.week,
+      score: Math.max(s.score, d.score),
+      title: s.title > d.title ? s.title : d.title,
+      name: d.name || s.name,
+      combo: Math.max(s.combo, d.combo),
+      plays: s.plays + d.plays,
+      updated_at: s.score > d.score ? s.updated_at : d.updated_at,
+    };
+  });
+}

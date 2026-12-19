@@ -442,7 +442,7 @@ export interface Database {
       };
       ear_scores: {
         Row: { week: string; owner: string; score: number; title: string; name: string; combo: number; plays: number; updated_at: string };
-        Insert: { week: string; owner: string; score: number; title?: string; name?: string; combo?: number; plays?: number };
+        Insert: { week: string; owner: string; score: number; title?: string; name?: string; combo?: number; plays?: number; updated_at?: string };
         Update: { name?: string };
         Relationships: [];
       };

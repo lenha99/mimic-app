@@ -140,6 +140,9 @@ export type TrackKind =
   | "app_installed"
   | "app_open"
   | "ear_story_done"
+  // 12/20 — 크롬이 설치 창을 아직 안 줘서 "⋮ → 앱 설치"를 펼침(via=자리.환경) · 랭킹 이름 정함
+  | "install_help"
+  | "ear_name"
   | "inapp_bar"
   | "inapp_open";
 
