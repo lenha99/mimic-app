@@ -6,7 +6,7 @@ import { useT } from "@/components/lang";
 import { useViewer } from "@/components/viewer";
 import { VoiceAvatar } from "@/components/voice-avatar";
 import { DEFAULT_AVATAR } from "@/lib/avatar";
-import { fetchPass } from "./use-pass";
+import { fetchPass, mayHavePass } from "./use-pass";
 import { readNickname } from "@/lib/nickname";
 import { rankLabel, UNLOCKS, type Look } from "@/lib/pass";
 import { track } from "@/lib/track";
@@ -25,6 +25,8 @@ export function LevelUpWatcher() {
 
   useEffect(() => {
     let alive = true;
+    // 녹음해 본 적 없는 기기(음감 게임만 하러 온 사람 대부분)는 오를 레벨도 없다 — 묻지 않는다.
+    if (!mayHavePass()) return;
     try {
       if (sessionStorage.getItem("mimic.pass.checked")) return;
       sessionStorage.setItem("mimic.pass.checked", "1");

@@ -17,7 +17,21 @@ let at = 0;
 let inflight: Promise<Unread> | null = null;
 const listeners = new Set<(u: Unread) => void>();
 
+/** 로그인 쿠키가 있나 — 손님은 알림이 늘 0이라 30초마다 물을 필요가 없다(12/20). */
+function signedIn(): boolean {
+  try {
+    return /(?:^|;\s*)sb-/.test(document.cookie);
+  } catch {
+    return true;
+  }
+}
+
 function load(): Promise<Unread> {
+  if (!signedIn()) {
+    at = Date.now();
+    void syncPush();
+    return Promise.resolve(last);
+  }
   inflight ??= (async () => {
     let claim = "";
     try {

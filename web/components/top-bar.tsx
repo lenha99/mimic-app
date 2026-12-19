@@ -50,7 +50,7 @@ export function TopBar({
             <span>{lang === "ko" ? "EN" : "한국어"}</span>
           </button>
         )}
-        <Link
+        <Link prefetch={false}
           href="/notifications"
           className={styles.icon}
           aria-label={t(
@@ -64,7 +64,7 @@ export function TopBar({
             <i className={styles.badge}>{u.activity > 9 ? "9+" : u.activity}</i>
           )}
         </Link>
-        <Link
+        <Link prefetch={false}
           href="/messages"
           className={styles.icon}
           aria-label={t(

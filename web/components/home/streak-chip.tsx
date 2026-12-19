@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useT } from "@/components/lang";
-import { usePass } from "@/components/pass/use-pass";
+import { useEffect, useState } from "react";
+import { mayHavePass, usePass } from "@/components/pass/use-pass";
 import { LevelPill } from "@/components/pass/look";
 import styles from "./home.module.css";
 
@@ -11,6 +12,16 @@ import styles from "./home.module.css";
  * 한 번도 연습 안 한 사람에겐 안 띄운다(첫 미션이 맡는다).
  */
 export function StreakChip() {
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    // 기기 저장값은 브라우저에서만 안다 — 붙은 뒤 한 번.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOk(mayHavePass());
+  }, []);
+  return ok ? <StreakChipInner /> : null;
+}
+
+function StreakChipInner() {
   const t = useT();
   const v = usePass();
   if (!v || (v.stats.activeDays === 0 && !v.progress.exam)) return null;

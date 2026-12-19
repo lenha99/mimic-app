@@ -13,11 +13,20 @@ const display = (name: string, owner: string) => name || guestName(owner).replac
 export async function boardFor(scope: RankScope, owners: string[], withOthers = false): Promise<Board | null> {
   const service = createServiceClient();
   const week = scope === "week" ? weekKey() : "all";
-  const [{ data, error }, { count }] = await Promise.all([
-    service.from("ear_scores").select("owner, name, score, title, updated_at").eq("week", week).order("score", { ascending: false }).order("updated_at", { ascending: true }).limit(READ_MAX),
-    service.from("ear_scores").select("owner", { count: "exact", head: true }).eq("week", week),
+  // 이름 없는(익명) 사람은 남의 랭킹판에 안 보인다(12/20 — 릴스 유입 뒤 판이 "익명 #…"으로 가득 찼다).
+  // 기록은 남아 있어서 이름을 정하는 순간 그 점수로 나타난다. 내 줄은 이름이 없어도 나한테만 보인다.
+  const cols = "owner, name, score, title, updated_at";
+  const [{ data: named, error }, { count: namedCount }, { data: own }] = await Promise.all([
+    service.from("ear_scores").select(cols).eq("week", week).neq("name", "").order("score", { ascending: false }).order("updated_at", { ascending: true }).limit(READ_MAX),
+    service.from("ear_scores").select("owner", { count: "exact", head: true }).eq("week", week).neq("name", ""),
+    owners.length ? service.from("ear_scores").select(cols).eq("week", week).in("owner", owners) : Promise.resolve({ data: [] as never[] }),
   ]);
-  if (error || !data) return null;
+  if (error || !named) return null;
+  const extra = (own ?? []).filter((r) => !r.name);
+  const data = extra.length
+    ? [...named, ...extra].sort((a, b) => b.score - a.score || a.updated_at.localeCompare(b.updated_at))
+    : named;
+  const count = (namedCount ?? named.length) + extra.length;
   // 같은 사람(로그인 전후 두 이름표)이 두 줄이면 높은 쪽만.
   const mine = new Set(owners);
   let seenMe = false;

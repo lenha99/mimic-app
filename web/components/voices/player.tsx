@@ -125,7 +125,7 @@ function MiniPlayer() {
       <button type="button" className={styles.miniFace} onClick={() => p.toggle(current)} aria-label={playing ? t("멈추기", "Pause") : t("재생", "Play")}>
         <VoiceAvatar avatar={normalizeAvatar(current.avatar)} size={40} level={playing ? 0.5 : 0} />
       </button>
-      <Link href={`/weekly/e/${current.id}`} className={styles.miniText}>
+      <Link href={`/weekly/e/${current.id}`} prefetch={false} className={styles.miniText}>
         <b>{displayName(current.name, lang)}</b>
         <small>{progress >= 1 ? t("마음에 들면 구독 · ❤ →", "Like it? Subscribe · ❤ →") : t("탭하면 구독 · ❤", "Tap to subscribe · ❤")}</small>
       </Link>

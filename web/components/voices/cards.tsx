@@ -67,7 +67,7 @@ export function VoiceCard({ e, index = 0 }: { e: GalleryEntry; index?: number })
       </button>
 
       <div className={styles.cardBody}>
-        <Link href={`/weekly/e/${e.id}`} className={styles.cardHead}>
+        <Link href={`/weekly/e/${e.id}`} prefetch={false} className={styles.cardHead}>
           <b>
             <NameLine name={name} look={e.look} />
           </b>
@@ -99,7 +99,7 @@ export function VoiceCard({ e, index = 0 }: { e: GalleryEntry; index?: number })
             <b>{count}</b>
           </button>
         ) : (
-          <Link href={`/weekly/e/${e.id}`} className={`${styles.actBtn} ${styles.actLike}`} aria-label={t(`${name} 화면으로 — ❤ ${count}`, `Open ${name} — ❤ ${count}`)}>
+          <Link href={`/weekly/e/${e.id}`} prefetch={false} className={`${styles.actBtn} ${styles.actLike}`} aria-label={t(`${name} 화면으로 — ❤ ${count}`, `Open ${name} — ❤ ${count}`)}>
             <span className={styles.likeHeart} aria-hidden="true">
               ♥
             </span>
@@ -182,7 +182,7 @@ export function Spotlight({ pick, past = [], title }: { pick: GalleryEntry | nul
           </AvatarFrame>
         </button>
         <div className={styles.spotText}>
-          <Link href={`/weekly/e/${e.id}`} className={styles.spotName}>
+          <Link href={`/weekly/e/${e.id}`} prefetch={false} className={styles.spotName}>
             <NameLine name={name} look={e.look} badges lang={lang} />
           </Link>
           <span className={styles.spotMeta}>
@@ -199,7 +199,7 @@ export function Spotlight({ pick, past = [], title }: { pick: GalleryEntry | nul
           <span className={styles.pastLabel}>{t("지난 픽", "Past picks")}</span>
           <div className={styles.pastRail}>
             {past.map((x) => (
-              <Link key={x.id} href={`/weekly/e/${x.id}`} className={styles.pastItem}>
+              <Link key={x.id} href={`/weekly/e/${x.id}`} prefetch={false} className={styles.pastItem}>
                 <VoiceAvatar avatar={normalizeAvatar(x.avatar)} size={36} level={0} />
                 <span>{displayName(x.name, lang)}</span>
               </Link>
