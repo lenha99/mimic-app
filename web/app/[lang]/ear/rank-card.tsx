@@ -165,7 +165,7 @@ export function NameEdit({ current, anon: anonIn, prompt, onSaved, ask }: { curr
         setEditing(true);
       }}
     >
-      ✏️ {anon && now === "익명" ? t("랭킹에 쓸 내 이름 정하기", "Pick my ranking name") : anon ? t(`지금 이름: ${now} · 내 이름으로 바꾸기`, `Now: ${now} · use my own name`) : t(`이름: ${now} · 바꾸기`, `Name: ${now} · change`)}
+      ✏️ {anon && now === "익명" ? t("닉네임 정하기", "Pick a nickname") : anon ? t(`${now} · 닉네임 정하기`, `${now} · pick a nickname`) : t(`이름: ${now} · 바꾸기`, `Name: ${now} · change`)}
     </button>
   );
 }
@@ -257,7 +257,7 @@ export function RankCard({
           current={me.name}
           anon
           prompt
-          ask={t(`지금 ${me.rank}등! 랭킹엔 '${me.name}'(으)로 떠 있어요 — 내 이름으로 바꿔요`, `#${me.rank}! You show up as '${me.name}' — use your own name`)}
+          ask={t(`지금 ${me.rank}등! 닉네임을 정해 주세요`, `#${me.rank}! Pick a nickname`)}
           onSaved={(n) => {
             setNamed(n || null);
             onName?.(n);
@@ -268,7 +268,7 @@ export function RankCard({
       {run.score < me.score && <p className={styles.rankNote}>{t(`이번 주 내 최고 ${me.score.toLocaleString()}점 기준`, `Based on your best: ${me.score.toLocaleString()}`)}</p>}
       {week.next && (
         <p className={styles.rankChase}>
-          {t(`${week.next.rank}등 ${week.next.name}까지 `, `${(week.next.score - me.score + 1).toLocaleString()} more to pass #${week.next.rank} ${week.next.name}`)}
+          {t(`${week.next.rank}등 되려면 `, `${(week.next.score - me.score + 1).toLocaleString()} more for #${week.next.rank}`)}
           {lang === "ko" && <b>{(week.next.score - me.score + 1).toLocaleString()}점</b>}
         </p>
       )}

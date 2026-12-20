@@ -60,7 +60,7 @@ export function RankPage() {
             )}
             {b.next && b.me && (
               <p className={styles.rankChase}>
-                {t(`${b.next.rank}등 ${b.next.name}까지 `, `${(b.next.score - b.me.score + 1).toLocaleString()} to pass #${b.next.rank}`)}
+                {t(`${b.next.rank}등 되려면 `, `${(b.next.score - b.me.score + 1).toLocaleString()} to pass #${b.next.rank}`)}
                 <b>{t(`${(b.next.score - b.me.score + 1).toLocaleString()}점`, "")}</b>
               </p>
             )}
