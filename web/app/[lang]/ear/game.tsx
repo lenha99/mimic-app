@@ -18,6 +18,8 @@ import {
   loadConfig,
   loadStats,
   makeQuestion,
+  pitched,
+  stepsOf,
   readCard,
   newRun,
   newSeed,
@@ -30,7 +32,7 @@ import {
   type Question,
   type Run,
 } from "@/lib/ear";
-import { playSeq, sfx, unlockAudio } from "@/lib/ear-audio";
+import { playSteps, sfx, unlockAudio } from "@/lib/ear-audio";
 import { track } from "@/lib/track";
 import { decidePop, liveRank, loadRankName, newPopState, topPct, type Board, type RankPop } from "@/lib/ear-rank";
 import { IntroRank, NameEdit, NextTitle, RankCard, loadBoard, submitRun, type Submitted } from "./rank-card";
@@ -54,6 +56,10 @@ const TYPE_TITLE: Record<Question["type"], [string, string]> = {
   same: ["두 소리, 같아요?", "Same or different?"],
   contour: ["멜로디가 어떻게 가요?", "Where does it go?"],
   name: ["‘도’ 다음 이 음은?", "After ‘C’, which note?"],
+  judge: ["🎤 이 목소리, 음정 맞았어요?", "🎤 Was the singer in tune?"],
+  tune: ["음 나간 건 몇 번째?", "Which note is off?"],
+  poly: ["동시에 몇 개 울렸어요?", "How many notes at once?"],
+  melody: ["‘도’ 다음 두 음은?", "After ‘C’, which two notes?"],
 };
 
 export default function EarGame() {
@@ -171,8 +177,8 @@ export default function EarGame() {
   const listen = useCallback(async (question: Question) => {
     const c = cfgRef.current;
     go("listen");
-    const seq = question.ref !== undefined ? [question.ref, ...question.tones] : question.tones;
-    const end = await playSeq(seq, c.toneS, question.ref !== undefined ? c.gapS + 0.25 : c.gapS, (i) => alive.current && setTone(i));
+    const seq = stepsOf(question);
+    const end = await playSteps(seq, c.toneS, question.ref !== undefined ? c.gapS + 0.25 : c.gapS, (i) => alive.current && setTone(i));
     if (!alive.current) return;
     await new Promise((r) => window.setTimeout(r, Math.max(0, end - performance.now())));
     if (!alive.current || qRef.current !== question) return;
@@ -262,7 +268,7 @@ export default function EarGame() {
         setPop({ n: out.run.index, text: `+${out.points}` });
       } else {
         // 아깝게 틀렸으면 아깝다고 — 다시 하게 만드는 가장 강한 말이다.
-        const near = question.type !== "name" && question.cents <= 100;
+        const near = pitched(question) && question.cents <= 100;
         text =
           id === null
             ? t("⏰ 시간 초과", "⏰ Time's up")
@@ -285,8 +291,8 @@ export default function EarGame() {
         // 틀리면 같은 소리를 한 번 더 — 1초 남짓. 하다 보면 귀가 익는다.
         await new Promise((res) => window.setTimeout(res, 350));
         if (!alive.current) return;
-        const seq = question.ref !== undefined ? [question.ref, ...question.tones] : question.tones;
-        const end = await playSeq(seq, c.toneS * 0.8, c.gapS, (i) => alive.current && setTone(i));
+        const seq = stepsOf(question);
+        const end = await playSteps(seq, c.toneS * 0.8, c.gapS, (i) => alive.current && setTone(i));
         await new Promise((res) => window.setTimeout(res, Math.max(0, end - performance.now()) + 450));
       }
       if (!alive.current) return;
@@ -313,13 +319,13 @@ export default function EarGame() {
     if (!question || phaseRef.current !== "answer" || replays >= 1) return;
     setReplays(1);
     const c = cfgRef.current;
-    const seq = question.ref !== undefined ? [question.ref, ...question.tones] : question.tones;
+    const seq = stepsOf(question);
     // 다시 듣는 동안 시계를 세운다 — 귀가 느린 사람을 시간으로 떨어뜨리지 않는다(한 번만).
     // 듣는 중엔 버튼도 잠근다(listen). 다 들으면 남은 시간 그대로, 반응 시간은 다시 들은 뒤부터.
     cancelAnimationFrame(raf.current);
     const remain = Math.max(800, deadline.current - performance.now());
     go("listen");
-    const end = await playSeq(seq, c.toneS, question.ref !== undefined ? c.gapS + 0.25 : c.gapS, (i) => alive.current && setTone(i));
+    const end = await playSteps(seq, c.toneS, question.ref !== undefined ? c.gapS + 0.25 : c.gapS, (i) => alive.current && setTone(i));
     await new Promise((r) => window.setTimeout(r, Math.max(0, end - performance.now())));
     if (!alive.current || qRef.current !== question) return;
     clock(question, remain);
@@ -553,7 +559,7 @@ export default function EarGame() {
 
   if (!run || !q) return <main className={`shell ${styles.page}`} />;
 
-  const seq = q.ref !== undefined ? [q.ref, ...q.tones] : q.tones;
+  const seq = stepsOf(q);
   const mood: CocoMood = phase === "listen" ? "sing" : fb ? (fb.ok ? (isFever ? "wow" : "happy") : "think") : "idle";
   const vsLeft = vs && run.seed === vs.seed ? vs.score - run.score : null;
 
@@ -596,9 +602,9 @@ export default function EarGame() {
         </div>
         <h2 className={styles.ask}>{t(...TYPE_TITLE[q.type])}</h2>
         <div className={styles.dots}>
-          {seq.map((_, i) => (
+          {seq.map((st, i) => (
             <span key={i} className={`${styles.dot} ${tone === i ? styles.dotOn : ""}`}>
-              {q.ref !== undefined && i === 0 ? t("도", "C") : q.ref !== undefined ? "?" : i + 1}
+              {t(...st.label)}
             </span>
           ))}
         </div>
@@ -610,7 +616,7 @@ export default function EarGame() {
         </p>
       </section>
 
-      <div className={`${styles.choices} ${q.choices.length > 2 ? styles.choices3 : ""}`}>
+      <div className={`${styles.choices} ${q.choices.length > 2 ? styles.choices3 : ""} ${q.choices.length > 4 ? styles.choices6 : ""}`}>
         {q.choices.map((c) => {
           const state = fb ? (c.id === q.answer ? styles.right : c.id === fb.pick ? styles.wrong : "") : "";
           return (

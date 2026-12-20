@@ -14,7 +14,28 @@
  * 숫자는 전부 EAR_DEFAULTS 한 곳에 있다. /ear?tune=1 에서 바꿔 볼 수 있다(기기에만 저장).
  */
 
-export type QType = "high" | "same" | "contour" | "name";
+/** 기본 4종(늘 나옴) */
+export type BaseType = "high" | "same" | "contour" | "name";
+/**
+ * 릴스에서 보여 준 문제들(12/20) — 가끔만 섞인다(extraRate). 로그는 종류 첫 글자로 남기므로 첫 글자가 겹치면 안 된다.
+ *  judge  🎹 다음 🎤 목소리 — 낮아? 정확해? 높아? (심사위원 편)
+ *  tune   다섯 음 멜로디 중 음 나간 음 찾기, 없을 수도 (조율 편)
+ *  poly   동시에 몇 개 울렸어? (계이름 편 화음)
+ *  melody '도' 다음 두 음 계이름 (계이름 편)
+ * 기준음 없는 절대음감 문제는 여전히 뺀다(재능 판정이 된다).
+ */
+export type ExtraType = "judge" | "tune" | "poly" | "melody";
+export type QType = BaseType | ExtraType;
+const BASE_TYPES: BaseType[] = ["high", "same", "contour", "name"];
+const EXTRA_TYPES: ExtraType[] = ["judge", "tune", "poly", "melody"];
+/** 센트 차이가 진짜로 있는 종류 — 칭호(finest)와 "아까워요" 문구에 쓴다 */
+export function pitched(q: Pick<Question, "type" | "answer">): boolean {
+  if (q.type === "name" || q.type === "poly" || q.type === "melody") return false;
+  // 함정(정확해요 · 없음)은 차이가 0이라 귀 크기를 재지 못한다
+  if (q.type === "judge") return q.answer !== "ok";
+  if (q.type === "tune") return q.answer !== "none";
+  return true;
+}
 
 export type EarConfig = {
   /** 칸마다 두 음의 차이(센트). 0칸이 가장 쉽다. 마지막 칸이 가장 어렵다. */
@@ -25,6 +46,8 @@ export type EarConfig = {
   startLevel: number;
   /** 이 문제 수가 지나면 그 종류가 섞이기 시작한다 */
   unlock: Record<QType, number>;
+  /** 열린 릴스 종류가 기본 문제 자리를 대신할 확률 — 작게(양념) */
+  extraRate: number;
   /** 소리가 끝난 뒤 답할 시간(초) — 처음 / 가장 짧을 때 / 이 문제 수에 걸쳐 줄어든다 */
   timeStart: number;
   timeMin: number;
@@ -50,7 +73,8 @@ export const EAR_DEFAULTS: EarConfig = {
   cents: [400, 300, 200, 150, 100, 75, 60, 50, 40, 33, 25, 20, 15, 10],
   bonusCapLevel: 9,
   startLevel: 0,
-  unlock: { high: 0, same: 5, contour: 10, name: 18 },
+  unlock: { high: 0, same: 5, contour: 10, name: 18, judge: 7, tune: 13, poly: 15, melody: 22 },
+  extraRate: 0.2,
   timeStart: 5,
   timeMin: 2.6,
   timeRampQs: 40,
@@ -90,6 +114,7 @@ function sanitize(c: EarConfig): EarConfig {
     startLevel: clamp(Math.round(Number(c.startLevel) || 0), 0, cents.length - 1),
     bonusCapLevel: clamp(Math.round(Number(c.bonusCapLevel) || cents.length - 1), 1, cents.length - 1),
     unlock: { ...EAR_DEFAULTS.unlock, ...(c.unlock ?? {}) },
+    extraRate: clamp(Number.isFinite(Number(c.extraRate)) ? Number(c.extraRate) : EAR_DEFAULTS.extraRate, 0, 1),
   };
 }
 
@@ -128,6 +153,10 @@ export type Question = {
   /** 들려줄 순서. ref 가 있으면 먼저 "기준음 도" */
   tones: Tone[];
   ref?: Tone;
+  /** tones 를 한꺼번에(화음) */
+  chord?: boolean;
+  /** tones 중 이 번째는 사람 목소리로 */
+  voiceAt?: number;
   choices: Choice[];
   answer: string;
 };
@@ -146,13 +175,41 @@ const SCALE = [
 
 const C4 = 60;
 
+/** 소리 한 칸 — 같이 울릴 음들, 목소리인지, 화면 점에 쓸 글자 */
+export type Step = { m: Tone[]; voice?: boolean; label: [string, string] };
+
+export function stepsOf(q: Question): Step[] {
+  const out: Step[] = [];
+  if (q.ref !== undefined) out.push({ m: [q.ref], label: ["도", "C"] });
+  if (q.chord) {
+    out.push({ m: q.tones, label: ["?", "?"] });
+    return out;
+  }
+  q.tones.forEach((m, i) => {
+    if (q.voiceAt === i) out.push({ m: [m], voice: true, label: ["🎤", "🎤"] });
+    else if (q.type === "judge") out.push({ m: [m], label: ["🎹", "🎹"] });
+    else out.push({ m: [m], label: q.ref !== undefined ? ["?", "?"] : [String(i + 1), String(i + 1)] });
+  });
+  return out;
+}
+
 /**
  * index 번째 문제. 종류·기본 음은 시드에서(index 마다 따로 뽑아서 같은 시드면 같은 순서),
  * 차이는 지금 칸(level)에서.
  */
 export function makeQuestion(seed: number, index: number, level: number, cfg: EarConfig): Question {
   const r = rng(seed * 7919 + index * 104729);
-  const open = (Object.keys(cfg.unlock) as QType[]).filter((k) => index >= cfg.unlock[k]);
+  const lv0 = clamp(level, 0, cfg.cents.length - 1);
+  // 릴스 종류는 따로 굴린 난수로만 정한다 — 기본 문제의 수열(r)은 그대로라 예전 시드와 같은 문제가 나온다.
+  const rx = rng(seed * 31337 + index * 7907 + 11);
+  const extras = EXTRA_TYPES.filter((k) => index >= (cfg.unlock[k] ?? Infinity));
+  if (extras.length && rx() < cfg.extraRate) {
+    // 막 열린 종류가 먼저 — "새 문제다"를 느끼게
+    const fresh = extras.filter((k) => index - cfg.unlock[k] < 6);
+    const pool = fresh.length && rx() < 0.6 ? fresh : extras;
+    return makeExtra(pool[Math.floor(rx() * pool.length)], index, lv0, cfg, rx);
+  }
+  const open = BASE_TYPES.filter((k) => index >= cfg.unlock[k]);
   // 막 열린 종류는 조금 더 자주 — 새 문제가 나왔다는 걸 느끼게.
   const fresh = open.filter((k) => index - cfg.unlock[k] < 4 && cfg.unlock[k] > 0);
   const pool = fresh.length && r() < 0.5 ? fresh : open;
@@ -243,6 +300,117 @@ export function makeQuestion(seed: number, index: number, level: number, cfg: Ea
   };
 }
 
+function makeExtra(type: ExtraType, index: number, lv: number, cfg: EarConfig, r: () => number): Question {
+  const levelCents = cfg.cents[lv];
+
+  if (type === "judge") {
+    // 피아노 다음 목소리. 음색이 달라서 같은 차이도 더 어렵다 → ×1.25. 온음보다 크게 틀리면 "음치"지 판정 문제가 아니라 200 에서 멈춘다.
+    const cents = Math.round(Math.min(200, levelCents * 1.25));
+    const roll = r();
+    const ans = roll < 0.3 ? "ok" : roll < 0.65 ? "low" : "high";
+    const base = 55 + r() * 10;
+    const sung = base + (ans === "low" ? -cents / 100 : ans === "high" ? cents / 100 : 0);
+    return {
+      index,
+      type,
+      level: lv,
+      cents,
+      tones: [base, sung],
+      voiceAt: 1,
+      choices: [
+        { id: "low", ko: "낮아요", en: "Flat", emoji: "⬇️" },
+        { id: "ok", ko: "정확해요", en: "In tune", emoji: "🎯" },
+        { id: "high", ko: "높아요", en: "Sharp", emoji: "⬆️" },
+      ],
+      answer: ans,
+    };
+  }
+
+  if (type === "tune") {
+    // 다섯 음 도레미 멜로디 중 한 음이 나갔다(위·아래). 15%는 다 정확한 함정.
+    // 반음보다 크게 나가면 다른 음계 음에 딱 맞아 "정확하게" 들릴 수 있다 → 100 에서 멈춘다.
+    const cents = Math.round(Math.min(100, levelCents * 1.3));
+    const MELS = [
+      [0, 1, 2, 3, 4],
+      [4, 3, 2, 1, 0],
+      [0, 2, 4, 2, 0],
+      [2, 3, 4, 5, 6],
+      [7, 6, 5, 4, 3],
+      [0, 1, 2, 1, 0],
+      [4, 5, 6, 7, 6],
+      [4, 2, 0, 2, 4],
+    ];
+    const mel = MELS[Math.floor(r() * MELS.length)];
+    const trap = r() < 0.15;
+    const off = trap ? -1 : Math.floor(r() * mel.length);
+    const dir = r() < 0.5 ? -1 : 1;
+    const shift = Math.floor(r() * 5) - 2; // 조를 조금씩 옮긴다(늘 같은 도레미가 아니게)
+    const tones = mel.map((i, k) => C4 + shift + SCALE[i].st + (k === off ? (dir * cents) / 100 : 0));
+    return {
+      index,
+      type,
+      level: lv,
+      cents,
+      tones,
+      choices: [
+        ...mel.map((_, k) => ({ id: String(k + 1), ko: `${k + 1}번`, en: `#${k + 1}` })),
+        { id: "none", ko: "없음", en: "None", emoji: "🙆" },
+      ],
+      answer: trap ? "none" : String(off + 1),
+    };
+  }
+
+  if (type === "poly") {
+    // 화음 — 쉬운 칸은 2·3개, 어려운 칸부터 4개도. 음은 도레미 위에서 3도씩 쌓아 어울리게.
+    const n = lv < 4 ? 2 + Math.floor(r() * 2) : 2 + Math.floor(r() * 3);
+    const root = Math.floor(r() * 5); // 도~솔
+    const steps = Array.from({ length: n }, (_, k) => root + k * 2);
+    const tones = steps.map((s) => C4 - 5 + Math.floor(s / 7) * 12 + SCALE[s % 7].st);
+    return {
+      index,
+      type,
+      level: lv,
+      cents: levelCents,
+      tones,
+      chord: true,
+      choices: [
+        { id: "2", ko: "2개", en: "2" },
+        { id: "3", ko: "3개", en: "3" },
+        { id: "4", ko: "4개", en: "4" },
+      ],
+      answer: String(n),
+    };
+  }
+
+  // melody — '도' 다음 두 음. 보기 셋 = 정답 + 한 음만 다른 것 둘. 쉬운 칸은 두 칸 떨어진 음으로 바꾼다.
+  const pickIdx = () => 1 + Math.floor(r() * 6); // 레~시
+  const ans = [pickIdx(), pickIdx()];
+  const gap = lv < 4 ? 2 : 1;
+  const key = (m: number[]) => m.join("-");
+  const opts = new Map<string, number[]>([[key(ans), ans]]);
+  for (let guard = 0; opts.size < 3 && guard < 40; guard += 1) {
+    const at = Math.floor(r() * 2);
+    const sign = r() < 0.5 ? -1 : 1;
+    const alt = [...ans];
+    alt[at] = ans[at] + sign * gap;
+    if (alt[at] < 1 || alt[at] > 7) continue;
+    opts.set(key(alt), alt);
+  }
+  const list = [...opts.values()];
+  shuffle(list, r);
+  const nm = (m: number[], en: boolean) => m.map((i) => (en ? SCALE[i].en : SCALE[i].ko === "높은 도" ? "높은도" : SCALE[i].ko)).join(" · ");
+  return {
+    index,
+    type: "melody",
+    level: lv,
+    cents: levelCents,
+    ref: C4,
+    tones: ans.map((i) => C4 + SCALE[i].st),
+    choices: list.map((m) => ({ id: key(m), ko: nm(m, false), en: nm(m, true) })),
+    answer: key(ans),
+  };
+}
+
 function shuffle<T>(a: T[], r: () => number): void {
   for (let i = a.length - 1; i > 0; i -= 1) {
     const j = Math.floor(r() * (i + 1));
@@ -320,7 +488,7 @@ export function answer(run: Run, q: Question, pick: string | null, ms: number | 
     next.combo += 1;
     next.bestCombo = Math.max(next.bestCombo, next.combo);
     next.topLevel = Math.max(next.topLevel, q.level);
-    if (q.type !== "name") next.finest = next.finest === null ? q.cents : Math.min(next.finest, q.cents);
+    if (pitched(q)) next.finest = next.finest === null ? q.cents : Math.min(next.finest, q.cents);
     const top = cfg.cents.length - 1;
     const levelMult = 1 + (cfg.levelBonusMax - 1) * Math.min(1, q.level / cfg.bonusCapLevel);
     const limit = timeFor(run.index, cfg) * 1000;
