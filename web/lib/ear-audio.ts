@@ -59,6 +59,74 @@ function note(c: AudioContext, midi: number, at: number, len: number, vol = 0.32
 }
 
 /**
+ * 사람 목소리 비슷한 "아—" — 톱니파를 모음 '아' 포먼트(730·1090·2440Hz)로 거르고, 살짝 늦게 들어오는 작은 비브라토.
+ * 비브라토는 위아래로 같은 폭이라 평균 음높이는 그대로다(심사위원 문제의 정답이 흔들리지 않게).
+ */
+function voiceNote(c: AudioContext, midi: number, at: number, len: number, vol = 0.5) {
+  const o = c.createOscillator();
+  o.type = "sawtooth";
+  o.frequency.setValueAtTime(hz(midi), at);
+  const lfo = c.createOscillator();
+  const depth = c.createGain();
+  lfo.frequency.setValueAtTime(5.2, at);
+  depth.gain.setValueAtTime(0, at);
+  depth.gain.linearRampToValueAtTime(0, at + 0.25);
+  depth.gain.linearRampToValueAtTime(hz(midi) * 0.0035, at + 0.5); // ±6센트쯤
+  lfo.connect(depth).connect(o.frequency);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.07);
+  g.gain.setValueAtTime(vol, at + len - 0.12);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+  const lp = c.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.setValueAtTime(3200, at);
+  for (const [f, q, v] of [
+    [730, 9, 1],
+    [1090, 10, 0.55],
+    [2440, 12, 0.25],
+  ] as const) {
+    const bp = c.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(f, at);
+    bp.Q.setValueAtTime(q, at);
+    const fg = c.createGain();
+    fg.gain.setValueAtTime(v, at);
+    o.connect(bp).connect(fg).connect(lp);
+  }
+  lp.connect(g).connect(c.destination);
+  o.start(at);
+  lfo.start(at);
+  o.stop(at + len + 0.02);
+  lfo.stop(at + len + 0.02);
+}
+
+export type Step = { m: number[]; voice?: boolean };
+
+/**
+ * 소리 칸들을 차례로 — 한 칸에 음이 여럿이면 화음, voice 면 목소리(조금 길게).
+ * 끝나는 시각(performance.now 기준 ms)을 돌려준다.
+ */
+export async function playSteps(steps: Step[], toneS: number, gapS: number, onTone?: (i: number) => void): Promise<number> {
+  const c = await unlockAudio();
+  const lens = steps.map((s) => (s.voice ? toneS * 1.6 : s.m.length > 1 ? toneS * 1.8 : toneS));
+  const total = lens.reduce((a, b) => a + b + gapS, 0) - gapS;
+  if (!c) return performance.now() + total * 1000;
+  const t0 = c.currentTime + 0.05;
+  let at = 0;
+  steps.forEach((s, i) => {
+    const start = t0 + at;
+    if (s.voice) s.m.forEach((m) => voiceNote(c, m, start, lens[i]));
+    else s.m.forEach((m) => note(c, m, start, lens[i] + 0.25, s.m.length > 1 ? 0.32 / Math.sqrt(s.m.length) : 0.32));
+    if (onTone) window.setTimeout(() => onTone(i), (0.05 + at) * 1000);
+    at += lens[i] + gapS;
+  });
+  const endMs = performance.now() + (0.05 + total) * 1000;
+  if (onTone) window.setTimeout(() => onTone(-1), endMs - performance.now());
+  return endMs;
+}
+
+/**
  * 음들을 차례로. 끝나는 시각(performance.now 기준 ms)을 돌려준다 — 반응 시간은 여기서부터 잰다.
  * onTone(i) 로 지금 몇 번째 음인지 알려 준다(화면의 점 깜빡임).
  */
