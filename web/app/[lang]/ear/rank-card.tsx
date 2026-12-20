@@ -268,7 +268,7 @@ export function RankCard({
       {run.score < me.score && <p className={styles.rankNote}>{t(`이번 주 내 최고 ${me.score.toLocaleString()}점 기준`, `Based on your best: ${me.score.toLocaleString()}`)}</p>}
       {week.next && (
         <p className={styles.rankChase}>
-          {t(`${week.next.rank}등 ${week.next.name}까지 `, `${(week.next.score - me.score + 1).toLocaleString()} more to pass #${week.next.rank} ${week.next.name}`)}
+          {t(`${week.next.rank}등 되려면 `, `${(week.next.score - me.score + 1).toLocaleString()} more for #${week.next.rank}`)}
           {lang === "ko" && <b>{(week.next.score - me.score + 1).toLocaleString()}점</b>}
         </p>
       )}
