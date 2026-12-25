@@ -64,6 +64,9 @@ export function generateStaticParams() {
   return LANGS.map((lang) => ({ lang }));
 }
 
+/** 화면 하나가 매달릴 수 있는 최대 시간(초). 기본 300초면 바깥 서버가 느린 날 그만큼 자리를 차지한다. */
+export const maxDuration = 30;
+
 export const viewport: Viewport = {
   themeColor: "#16141a",
   width: "device-width",

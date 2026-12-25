@@ -33,3 +33,9 @@ jobs:
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      # 도전 수 집계를 바로 한 번 돌린다 — 매시 7분까지 "N명 도전"이 비지 않게. 실패해도 배포는 성공이다.
+      - run: python -c "import modal; modal.Function.from_name('meme-scoring', 'rollup_plays').spawn()"
+        continue-on-error: true
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
