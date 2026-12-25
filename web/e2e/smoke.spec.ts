@@ -45,6 +45,13 @@ test("홈이 열린다", async ({ page }) => {
   await expect(page.locator('a[href*="/practice"]').first()).toBeVisible();
 });
 
+// 빌드 때 찍지 않는 주소 — 라우트 설정 하나로 통째로 404 가 된 적이 있다(12/25).
+for (const path of ["/practice/muyaho", "/practice/my_smoke", "/record/muyaho"]) {
+  test(`${path} 가 열린다`, async ({ request }) => {
+    expect((await request.get(path)).status()).toBe(200);
+  });
+}
+
 test("연습실: 녹음 → 결과 → 들려주기", async ({ page }) => {
   const writes = await readOnly(page);
   const res = await page.goto("/practice/sc_a_news_open");

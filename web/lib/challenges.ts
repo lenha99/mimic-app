@@ -42,11 +42,12 @@ export async function findMeme(id: string): Promise<{ meme: Meme; catalog: Meme[
   if (!UGC_ID.test(id)) return null;
 
   const service = createServiceClient();
-  const { data: c } = await service
+  const { data: c, error } = await service
     .from("challenges")
     .select("id, creator_id, title, line, emoji, status")
     .eq("id", id)
     .maybeSingle();
+  if (error) throw new Error("challenges 를 못 읽었다", { cause: error }); // 404 로 보이면 안 된다
   if (!c || c.status === "rejected") return null;
   const { data: p } = await service.from("profiles").select("nickname").eq("id", c.creator_id).maybeSingle();
   return { meme: toMeme(c, p?.nickname ?? null), catalog: memes };

@@ -76,14 +76,19 @@ export async function weekRows<R>(service: Service, w: Week, cols: string): Prom
   return { data: [...(a.data ?? []), ...(b.data ?? [])] as R[], error: null };
 }
 
-/** 한 사람이 대본마다 올릴 수 있으니, 순위엔 그 사람의 가장 ❤ 많은 목소리 하나만. */
-function bestPerOwner<R extends { owner: string; like_count: number; updated_at: string }>(rows: R[]): R[] {
+/**
+ * 한 사람이 대본마다 올릴 수 있으니, 순위엔 그 사람의 가장 ❤ 많은 목소리 하나만.
+ * keep 을 주면 그 사람은 그 목소리로 세운다 — 상세 화면은 순위에서 밀린 목소리도 열려야 한다.
+ */
+function bestPerOwner<R extends { id: string; owner: string; like_count: number; updated_at: string }>(rows: R[], keep?: string): R[] {
   const best = new Map<string, R>();
+  const kept = keep && rows.find((r) => r.id === keep);
+  if (kept) best.set(kept.owner, kept);
   for (const r of [...rows].sort(byRank)) if (!best.has(r.owner)) best.set(r.owner, r);
   return [...best.values()];
 }
 
-export async function getBoard(w: Week): Promise<WeeklyBoard> {
+export async function getBoard(w: Week, keep?: string): Promise<WeeklyBoard> {
   const service = createServiceClient();
   const base = "id, challenge_id, owner, user_id, guest_name, avatar, duration_s, bars, like_count, play_count, created_at, updated_at";
   const query = (cols: string) => weekRows<BoardRow>(service, w, cols);
@@ -107,8 +112,10 @@ export async function getBoard(w: Week): Promise<WeeklyBoard> {
     battle_wins?: number;
     battle_losses?: number;
   };
+  // 상세 화면(keep)은 못 읽은 것을 "없는 목소리"로 보이면 안 된다.
+  if (keep && res.error) throw new Error("weekly_entries 를 못 읽었다", { cause: res.error });
   const rows = res.data ?? [];
-  const list = bestPerOwner(rows).sort(byRank);
+  const list = bestPerOwner(rows, keep).sort(byRank);
 
   const users = [...new Set(list.map((r) => r.user_id).filter((x): x is string => !!x))];
   const [{ data: profiles }, { data: awards }] = users.length
@@ -162,15 +169,17 @@ export type EntryView = EntryCard & {
 export async function getEntry(id: string): Promise<EntryView | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const service = createServiceClient();
-  const { data: e } = await service
+  const { data: e, error } = await service
     .from("weekly_entries")
     .select("id, challenge_id, user_id, owner, hidden")
     .eq("id", id)
     .maybeSingle();
+  // DB 가 잠깐 못 답한 것과 없는 목소리는 다르다. null 로 넘기면 404 가 뜬다.
+  if (error) throw new Error("weekly_entries 를 못 읽었다", { cause: error });
   if (!e || e.hidden) return null;
   const week = challengeById(e.challenge_id);
   if (!week) return null;
-  const board = await getBoard(week);
+  const board = await getBoard(week, id);
   const card = board.entries.find((x) => x.id === id);
   if (!card) return null;
   // 픽·배지(마이그레이션 27) — 칸이 없으면 없는 채로.

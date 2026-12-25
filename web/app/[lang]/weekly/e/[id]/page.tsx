@@ -11,6 +11,11 @@ type Props = { params: Promise<{ id: string }> };
 /** 링크로 들어오는 첫 화면 — 순위·❤ 는 30초 안쪽이면 충분하다. */
 export const revalidate = 30;
 
+/** 빈 목록이라도 있어야 위 30초 캐시가 걸린다. 없으면 볼 때마다 서버에서 다시 그린다. */
+export function generateStaticParams() {
+  return [];
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const entry = await getEntry((await params).id).catch(() => null);
   const lang = await getLang();
@@ -34,7 +39,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function EntryPage({ params }: Props) {
-  const entry = await getEntry((await params).id).catch(() => null);
+  const entry = await getEntry((await params).id);
   if (!entry) notFound();
   const script = weekScript(entry.week);
   const now = currentWeek();

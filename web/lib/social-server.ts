@@ -34,7 +34,8 @@ export async function profileById(id: string, service: Service = createServiceCl
 }
 
 export async function profileByNickname(nickname: string, service: Service = createServiceClient()): Promise<PublicProfile | null> {
-  const { data } = await service.from("profiles").select("id, nickname, avatar, dm_policy").eq("nickname", nickname).maybeSingle();
+  const { data, error } = await service.from("profiles").select("id, nickname, avatar, dm_policy").eq("nickname", nickname).maybeSingle();
+  if (error) throw new Error("profiles 를 못 읽었다", { cause: error }); // 404 로 보이면 안 된다
   return data ? { id: data.id, nickname: data.nickname, avatar: normalizeAvatar(data.avatar), dmPolicy: data.dm_policy ?? "followers" } : null;
 }
 
