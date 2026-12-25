@@ -57,3 +57,10 @@ def test_resumes_after_interruption(vol):
     with pytest.raises(RuntimeError):
         ma._rollup_plays(NOW, checkpoint=die)
     assert ma._rollup_plays(NOW) == {"siu": 2}
+
+
+def test_only_last_365_days(vol):
+    tmp, put = vol
+    put("2025-12-26", "old"); put("2026-12-24", "b")
+    assert ma._rollup_plays(NOW) == {"siu": 2}
+    assert ma._rollup_plays(NOW + 5 * 86400) == {"siu": 1}   # 1년이 지난 날은 빠진다

@@ -518,16 +518,20 @@ def _add_day(day: str, into: dict):
 
 
 def _rollup_plays(now: float, checkpoint=lambda: None) -> dict:
-    """끝난 날은 한 번만 세어 closed 에 쌓고, 어제·오늘만 매번 다시 센다.
+    """끝난 날은 한 번만 세어 closed 에 날짜별로 쌓고, 어제·오늘만 매번 다시 센다.
+
+    최근 365일만 센다. 날짜별로 두는 건 그보다 오래된 날을 빼기 위해서다.
 
     어제까지 다시 세는 건 자정 무렵 늦게 커밋된 이벤트를 놓치지 않으려고다.
     하루가 끝날 때마다 저장하므로 첫 실행이 중간에 끊겨도 다음 번에 이어서 한다.
     """
-    import copy, json, time
+    import json, time
     state = _read_plays()
     closed, through = state.get("closed", {}), state.get("through", "")
     plays = state.get("plays", {})
     yesterday = time.strftime("%Y-%m-%d", time.gmtime(now - 86400))
+    oldest = time.strftime("%Y-%m-%d", time.gmtime(now - 365 * 86400))
+    closed = {d: v for d, v in closed.items() if d >= oldest}
 
     def save():
         tmp = PLAYS_PATH + ".tmp"
@@ -537,19 +541,24 @@ def _rollup_plays(now: float, checkpoint=lambda: None) -> dict:
         checkpoint()
 
     days = sorted(d for d in (os.listdir(EVENT_DIR) if os.path.isdir(EVENT_DIR) else [])
-                  if os.path.isdir(os.path.join(EVENT_DIR, d)))
+                  if d >= oldest and os.path.isdir(os.path.join(EVENT_DIR, d)))
     for day in days:
         if through < day < yesterday:
-            _add_day(day, closed)
+            _add_day(day, closed.setdefault(day, {}))
             through = day
             save()
 
-    total = copy.deepcopy(closed)
+    recent = {}
     for day in days:
         if day >= yesterday:
-            _add_day(day, total)
+            _add_day(day, recent.setdefault(day, {}))
+    people, anon = {}, {}
+    for per in (*closed.values(), *recent.values()):
+        for mid, b in per.items():
+            people.setdefault(mid, set()).update(b["clients"])
+            anon[mid] = anon.get(mid, 0) + b["anon"]
     internal = _internal_clients()   # 내 테스트로 "N명 도전"이 부풀지 않게 뺀다
-    plays = {mid: len(set(b["clients"]) - internal) + b["anon"] for mid, b in total.items()}
+    plays = {mid: len(ids - internal) + anon[mid] for mid, ids in people.items()}
     save()
     return plays
 
