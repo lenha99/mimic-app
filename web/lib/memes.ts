@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { config } from "./config";
 
 export type Meme = {
@@ -115,6 +116,35 @@ function normalizeYoutube(raw: unknown): YoutubeClip | undefined {
 }
 
 /**
+ * Modal 에서 목록을 받는다. 실패하면 던진다 — 그래야 아래 캐시가 지난 목록을 지킨다.
+ *
+ * fetch 의 `next.revalidate` 를 쓰면 안 된다. Next 는 만료된 캐시를 새로 받을 때
+ * signal 을 떼어 버려서(patch-fetch 의 isStale) 8초 제한이 사라지고, Modal 이 느린 날
+ * 페이지 함수가 300초까지 매달렸다. 캐시는 unstable_cache 가, 제한은 이 fetch 가 맡는다.
+ */
+async function fetchMemes(includeDraft: boolean): Promise<Meme[]> {
+  const url = includeDraft
+    ? `${config.memesUrl}${config.memesUrl.includes("?") ? "&" : "?"}include_draft=1`
+    : config.memesUrl;
+
+  // Modal 은 콜드 스타트가 있으므로 넉넉히 기다리되, 무한정 매달리지는 않는다.
+  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`memes ${res.status}`);
+
+  const body: unknown = await res.json();
+  const list = Array.isArray(body) ? body : (body as { memes?: unknown })?.memes;
+  if (!Array.isArray(list)) throw new Error("memes: 목록이 아니다");
+
+  const memes = list.map(normalizeMeme).filter((m): m is Meme => m !== null);
+  if (memes.length === 0) throw new Error("memes: 비었다");
+  return memes;
+}
+
+// 5분 캐시. 매 요청 Modal 을 부르면 홈이 정적 페이지가 될 수 없고,
+// 목록은 하루에 몇 번 바뀌지도 않는다.
+const cachedMemes = unstable_cache(fetchMemes, ["memes"], { revalidate: 300 });
+
+/**
  * @param includeDraft 미공개(draft) 밈까지 받는다. 개별 챌린지 페이지는 직링크로
  *   미리 확인할 수 있어야 하므로 켜고, 홈 목록은 끈다.
  */
@@ -122,29 +152,7 @@ export async function getMemes(
   { includeDraft = false }: { includeDraft?: boolean } = {},
 ): Promise<MemeListResult> {
   try {
-    const url = includeDraft
-      ? `${config.memesUrl}${config.memesUrl.includes("?") ? "&" : "?"}include_draft=1`
-      : config.memesUrl;
-
-    // Modal 은 콜드 스타트가 있으므로 넉넉히 기다리되, 무한정 매달리지는 않는다.
-    // 5분 캐시. 매 요청 Modal 을 부르면 홈이 정적 페이지가 될 수 없고,
-    // 목록은 하루에 몇 번 바뀌지도 않는다.
-    const res = await fetch(url, {
-      next: { revalidate: 300 },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) return { memes: FALLBACK, stale: true };
-
-    const body: unknown = await res.json();
-    const list = Array.isArray(body)
-      ? body
-      : (body as { memes?: unknown })?.memes;
-
-    if (!Array.isArray(list)) return { memes: FALLBACK, stale: true };
-
-    const memes = list.map(normalizeMeme).filter((m): m is Meme => m !== null);
-    if (memes.length === 0) return { memes: FALLBACK, stale: true };
-    return { memes, stale: false };
+    return { memes: await cachedMemes(includeDraft), stale: false };
   } catch {
     return { memes: FALLBACK, stale: true };
   }

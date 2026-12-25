@@ -428,10 +428,14 @@ def _log_event(kind: str, data: dict):
 
 def _iter_events(since: float = 0):
     """볼륨에 쌓인 이벤트를 하나씩. 깨진 파일은 건너뛴다."""
-    import json, os
+    import json, os, time
     if not os.path.isdir(EVENT_DIR):
         return
+    # 이벤트마다 파일 하나라 여는 값이 비싸다. 기간 밖 날짜는 폴더째 건너뛴다.
+    first = time.strftime("%Y-%m-%d", time.gmtime(max(0, since - 60)))
     for day in sorted(os.listdir(EVENT_DIR)):
+        if day < first:
+            continue
         d = os.path.join(EVENT_DIR, day)
         if not os.path.isdir(d):
             continue
@@ -476,6 +480,86 @@ def _people(events) -> int:
         else:
             anon += 1
     return len(ids) + anon
+
+
+# ---- 도전한 사람 수 (미리 세어 두기) ----
+# 예전엔 memes() 가 요청마다 1년 치 이벤트 파일을 전부 열어 셌다. 이벤트가 쌓이자
+# 목록 하나 주는 데 60초를 넘겼고, 그걸 기다리던 웹 페이지가 300초 제한까지 매달렸다.
+# 이제 한 시간에 한 번 여기서 세어 두고 memes() 는 결과 파일 하나만 읽는다.
+PLAYS_PATH = "/refs/play_counts.json"
+
+
+def _read_plays() -> dict:
+    import json
+    try:
+        with open(PLAYS_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _add_day(day: str, into: dict):
+    """그날 채점 이벤트를 into({밈: {clients, anon}})에 더한다."""
+    import json
+    d = os.path.join(EVENT_DIR, day)
+    for name in os.listdir(d):
+        try:
+            with open(os.path.join(d, name), encoding="utf-8") as f:
+                e = json.load(f)
+        except Exception:
+            continue
+        if e.get("kind") != "score":
+            continue
+        b = into.setdefault(e.get("meme_id") or "?", {"clients": [], "anon": 0})
+        if not e.get("client"):
+            b["anon"] += 1
+        elif e["client"] not in b["clients"]:
+            b["clients"].append(e["client"])
+
+
+def _rollup_plays(now: float, checkpoint=lambda: None) -> dict:
+    """끝난 날은 한 번만 세어 closed 에 쌓고, 어제·오늘만 매번 다시 센다.
+
+    어제까지 다시 세는 건 자정 무렵 늦게 커밋된 이벤트를 놓치지 않으려고다.
+    하루가 끝날 때마다 저장하므로 첫 실행이 중간에 끊겨도 다음 번에 이어서 한다.
+    """
+    import copy, json, time
+    state = _read_plays()
+    closed, through = state.get("closed", {}), state.get("through", "")
+    plays = state.get("plays", {})
+    yesterday = time.strftime("%Y-%m-%d", time.gmtime(now - 86400))
+
+    def save():
+        tmp = PLAYS_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"through": through, "closed": closed, "plays": plays}, f)
+        os.replace(tmp, PLAYS_PATH)
+        checkpoint()
+
+    days = sorted(d for d in (os.listdir(EVENT_DIR) if os.path.isdir(EVENT_DIR) else [])
+                  if os.path.isdir(os.path.join(EVENT_DIR, d)))
+    for day in days:
+        if through < day < yesterday:
+            _add_day(day, closed)
+            through = day
+            save()
+
+    total = copy.deepcopy(closed)
+    for day in days:
+        if day >= yesterday:
+            _add_day(day, total)
+    internal = _internal_clients()   # 내 테스트로 "N명 도전"이 부풀지 않게 뺀다
+    plays = {mid: len(set(b["clients"]) - internal) + b["anon"] for mid, b in total.items()}
+    save()
+    return plays
+
+
+@app.function(image=slim_image, volumes={REF_DIR: volume}, schedule=modal.Cron("7 * * * *"),
+              timeout=3600, max_containers=1)
+def rollup_plays():
+    import time
+    volume.reload()
+    _rollup_plays(time.time(), checkpoint=volume.commit)
 
 
 # 퍼널 순서. 이 앱이 퍼지는 길은 이것 하나다 — 들어와서, 듣고, 외치고, 점수 받고,
@@ -657,19 +741,14 @@ def memes(include_draft: int = 0):
     draft 항목은 기본으로 숨긴다. include_draft=1 로 미리보기(로컬 개발 서버에
     NEXT_PUBLIC_MEMES_URL 을 이 쿼리째 넣으면 미공개 밈까지 보인다).
     """
-    import time
     cat = _load_catalog()
 
     # plays 는 실제로 채점까지 간 사람 수다. 예전엔 registry 에 손으로 적은 숫자
     # (꼬끼오 128,400 등)가 그대로 나가서, 실제 1명인 소리가 "13만명 도전"으로 보였다.
     # 한 번 들키면 신뢰가 통째로 무너지는 종류의 거짓말이라, 여기서 실측으로 덮어쓴다.
-    # 내 테스트로 "N명 도전"이 부풀지 않게 내부 기기는 뺀다.
-    counted = {}
-    internal = _internal_clients()
-    for e in _external(_iter_events(time.time() - 365 * 86400), internal):
-        if e.get("kind") == "score":
-            counted.setdefault(e.get("meme_id"), []).append(e)
-    cat = [{**m, "plays": _people(counted.get(m.get("id"), []))} for m in cat]
+    # 여기서 직접 세지 않는다 — rollup_plays 가 세어 둔 것만 읽는다. 아직 없으면 0(화면에선 숨김).
+    plays = _read_plays().get("plays", {})
+    cat = [{**m, "plays": plays.get(m.get("id"), 0)} for m in cat]
 
     if include_draft:
         return cat
