@@ -26,11 +26,12 @@ type Props = { params: Promise<{ id: string }> };
 async function load(id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const service = createServiceClient();
-  const { data: rec } = await service
+  const { data: rec, error } = await service
     .from("recordings")
     .select("id, user_id, meme_id, audio_path, score, grade, avatar, shared, is_public, hidden")
     .eq("id", id)
     .maybeSingle();
+  if (error) throw new Error("recordings 를 못 읽었다", { cause: error }); // 404 로 보이면 안 된다
   if (!rec || rec.hidden || !(rec.shared || rec.is_public)) return null;
 
   const [found, profile, urls] = await Promise.all([

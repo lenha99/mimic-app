@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono } from "next/font/google";
+import { notFound } from "next/navigation";
 import { Analytics } from "@vercel/analytics/next";
 import { BottomNav } from "@/components/bottom-nav";
 import { LevelUpWatcher } from "@/components/pass/level-up";
 import { InstallTracker } from "@/components/install-tracker";
 import { LangProvider } from "@/components/lang";
-import { LANGS, tr } from "@/lib/i18n";
+import { isLang, LANGS, tr } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n-server";
 import { config } from "@/lib/config";
 import { INSTALL_BOOTSTRAP } from "@/lib/install";
@@ -53,11 +54,18 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-/** 두 언어 모두 빌드 때 만든다. 그 밖의 값은 404. */
+/**
+ * 두 언어 모두 빌드 때 만든다. 그 밖의 값(/robots.txt 같은 확장자 주소)은 아래에서 404 로 보낸다.
+ *
+ * 여기에 `dynamicParams = false` 를 두면 안 된다. Next 는 이 값을 아래 모든 경로에 함께 적용해서,
+ * 빌드 때 찍지 않은 /practice/muyaho · /practice/my_… 가 통째로 404 가 됐다(12/25).
+ */
 export function generateStaticParams() {
   return LANGS.map((lang) => ({ lang }));
 }
-export const dynamicParams = false;
+
+/** 화면 하나가 매달릴 수 있는 최대 시간(초). 기본 300초면 바깥 서버가 느린 날 그만큼 자리를 차지한다. */
+export const maxDuration = 30;
 
 export const viewport: Viewport = {
   themeColor: "#16141a",
@@ -65,7 +73,8 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
+export default async function RootLayout({ children, params }: LayoutProps<"/[lang]">) {
+  if (!isLang((await params).lang)) notFound();
   const lang = await getLang();
   return (
     <html lang={lang} className={mono.variable}>
