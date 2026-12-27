@@ -18,6 +18,11 @@ const TARGETS: Record<string, string> = {
 
 type Props = { params: Promise<{ to?: string[] }> };
 
+/** 미리 만들어 둔다 — 릴스에서 들어오는 첫 화면이 방문마다 서버에서 그려져 CPU 를 먹었다(12/27). */
+export function generateStaticParams() {
+  return [{ to: [] }, ...Object.keys(TARGETS).map((k) => ({ to: [k] }))];
+}
+
 export default async function Go({ params }: Props) {
   const { to } = await params;
   const key = to?.[0] && TARGETS[to[0]] ? to[0] : "ear";

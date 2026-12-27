@@ -151,10 +151,40 @@ export type TrackKind =
 const URL_ =
   process.env.NEXT_PUBLIC_TRACK_URL ?? "https://lenha99--meme-scoring-track.modal.run";
 
+/**
+ * "봤다·떴다"류는 한 번 열린 화면(탭) 안에서 같은 것(kind + meme_id)을 한 번만 보낸다(12/27).
+ * 한 사람이 음감 게임을 27판 하면 안내 막대·이어하기 창·화면 보기가 판마다 27번씩 쌓였다 —
+ * 하루 이벤트의 절반이 이것이었다. "들어왔다 → 바로 나갔다"와 "무슨 기능을 했나"는 그대로 보인다:
+ * 시작·끝·다시하기·녹음·공유처럼 행동을 나타내는 이벤트는 매번 보낸다.
+ */
+const ONCE_PER_VISIT = new Set<TrackKind>([
+  "inapp_bar",
+  "ear_continue_open",
+  "ear_continue_skip",
+  "ear_view",
+  "view_home",
+  "practice_view",
+  "weekly_view",
+  "install_help",
+]);
+
+function seenThisVisit(kind: TrackKind, memeId?: string): boolean {
+  if (!ONCE_PER_VISIT.has(kind)) return false;
+  try {
+    const key = `mimic.trk.${kind}.${memeId ?? ""}`;
+    if (sessionStorage.getItem(key)) return true;
+    sessionStorage.setItem(key, "1");
+  } catch {
+    // sessionStorage 를 못 쓰면 그냥 보낸다.
+  }
+  return false;
+}
+
 export function track(kind: TrackKind, extra: { meme_id?: string; via?: string } = {}): void {
   try {
     // 운영자 기기(프로필의 "내 기기 통계 제외")는 처음부터 보내지 않는다 — 서버 등록이 실패해도 빠지게.
     if (localStorage.getItem("mimic.internal") === "on") return;
+    if (seenThisVisit(kind, extra.meme_id)) return;
     const body = JSON.stringify({ kind, client: clientId(), ...extra });
     if (typeof navigator !== "undefined" && navigator.sendBeacon) {
       navigator.sendBeacon(URL_, new Blob([body], { type: "text/plain" }));

@@ -7,7 +7,7 @@
     python tools/funnel.py --people        # 사람별 경로도 (어디서 멈췄나)
     python tools/funnel.py --exclude abc123,def456   # 촬영 스크립트·내 폰 같은 기기 빼기
 
-이벤트는 Modal 볼륨 meme-refs 의 events/<UTC 날짜>/<uuid>.json (modal_app._log_event).
+이벤트는 Modal 볼륨 meme-refs 의 events/<UTC 날짜>/<kind>-<uuid>.json (modal_app._log_event). 끝난 날은 _day.jsonl 하나로 합쳐진다.
 지난 날짜는 tools/.cache/events/ 에 받아 두고 다시 안 받는다. 오늘(UTC)만 매번 새로.
 내부 기기(internal_clients.json — 프로필의 "내 기기 통계 제외")는 기본으로 뺀다. --all 이면 포함.
 
@@ -160,15 +160,19 @@ def load(start: dt.datetime, end: dt.datetime):
         if path:
             for root, _, files in os.walk(path):
                 for f in files:
-                    if not f.endswith(".json"):
-                        continue
-                    try:
+                    # 끝난 날은 _day.jsonl 한 파일로 합쳐져 있다(modal_app._compact_day). 오늘은 낱개 .json
+                    if f.endswith(".jsonl"):
                         with open(os.path.join(root, f), encoding="utf-8") as fh:
-                            e = json.load(fh)
-                    except Exception:
+                            rows = [json.loads(x) for x in fh if x.strip()]
+                    elif f.endswith(".json"):
+                        try:
+                            with open(os.path.join(root, f), encoding="utf-8") as fh:
+                                rows = [json.load(fh)]
+                        except Exception:
+                            continue
+                    else:
                         continue
-                    if lo <= e.get("ts", 0) < hi:
-                        out.append(e)
+                    out.extend(e for e in rows if lo <= e.get("ts", 0) < hi)
         d += dt.timedelta(days=1)
     out.sort(key=lambda e: e["ts"])
     return out

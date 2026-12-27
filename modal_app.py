@@ -419,19 +419,103 @@ def _log_event(kind: str, data: dict):
         d = os.path.join(EVENT_DIR, day)
         os.makedirs(d, exist_ok=True)
         rec = {"kind": kind, "ts": time.time(), **data}
-        with open(os.path.join(d, f"{uuid.uuid4().hex}.json"), "w", encoding="utf-8") as f:
+        # 파일 이름 앞에 kind — 집계가 채점(score)만 찾을 때 열어 보지 않고 이름으로 거른다(12/27).
+        with open(os.path.join(d, f"{kind}-{uuid.uuid4().hex}.json"), "w", encoding="utf-8") as f:
             json.dump(rec, f, ensure_ascii=False)
         volume.commit()
     except Exception:
         pass    # 로깅 때문에 채점이 실패하는 일은 없어야 한다
 
 
+DAY_FILE = "_day.jsonl"   # 끝난 날의 이벤트를 한 줄에 하나씩 합친 파일 (_compact_day)
+
+
+def _day_events(d: str, only_kind: str | None = None):
+    """날짜 폴더 하나의 이벤트 — 합친 파일(_day.jsonl)과 아직 안 합친 낱개 파일(*.json) 둘 다.
+
+    only_kind 를 주면 이름에 다른 kind 가 박힌 낱개 파일은 열지 않는다. 이름에 kind 가 없는
+    옛 파일(uuid.json)은 열어 봐야 안다.
+    """
+    import json
+    try:
+        names = os.listdir(d)
+    except FileNotFoundError:
+        return
+    if DAY_FILE in names:
+        with open(os.path.join(d, DAY_FILE), encoding="utf-8") as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                except Exception:
+                    continue
+                if only_kind is None or e.get("kind") == only_kind:
+                    yield e
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        if only_kind and "-" in name and not name.startswith(only_kind + "-"):
+            continue
+        try:
+            with open(os.path.join(d, name), encoding="utf-8") as f:
+                e = json.load(f)
+        except Exception:
+            continue
+        if only_kind is None or e.get("kind") == only_kind:
+            yield e
+
+
+def _compact_day(day: str) -> int:
+    """끝난 날의 낱개 파일 수천 개를 _day.jsonl 하나로 합친다(12/27). 내용은 그대로, 파일만 줄인다.
+
+    하루 5천~1만 개 파일을 매번 열던 것이 집계·퍼널을 느리게 했다. 합친 뒤 낱개는 지운다.
+    중간에 끊겨도 다음 번에 다시 합치면 된다 — 줄마다 원래 파일 이름(_f)을 남겨 두 번 들어가지 않는다.
+    """
+    import json
+    d = os.path.join(EVENT_DIR, day)
+    names = [n for n in os.listdir(d) if n.endswith(".json")]
+    if not names:
+        return 0
+    path = os.path.join(d, DAY_FILE)
+    lines, seen = [], set()
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                lines.append(line)
+                try:
+                    seen.add(json.loads(line).get("_f"))
+                except Exception:
+                    pass
+    for name in names:
+        if name in seen:
+            continue
+        try:
+            with open(os.path.join(d, name), encoding="utf-8") as f:
+                e = json.load(f)
+        except Exception:
+            continue
+        e["_f"] = name
+        lines.append(json.dumps(e, ensure_ascii=False))
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(tmp, path)
+    for name in names:
+        try:
+            os.remove(os.path.join(d, name))
+        except OSError:
+            pass
+    return len(names)
+
+
 def _iter_events(since: float = 0):
-    """볼륨에 쌓인 이벤트를 하나씩. 깨진 파일은 건너뛴다."""
-    import json, os, time
+    """볼륨에 쌓인 이벤트를 하나씩. 깨진 줄·파일은 건너뛴다."""
+    import time
     if not os.path.isdir(EVENT_DIR):
         return
-    # 이벤트마다 파일 하나라 여는 값이 비싸다. 기간 밖 날짜는 폴더째 건너뛴다.
+    # 기간 밖 날짜는 폴더째 건너뛴다.
     first = time.strftime("%Y-%m-%d", time.gmtime(max(0, since - 60)))
     for day in sorted(os.listdir(EVENT_DIR)):
         if day < first:
@@ -439,12 +523,7 @@ def _iter_events(since: float = 0):
         d = os.path.join(EVENT_DIR, day)
         if not os.path.isdir(d):
             continue
-        for name in os.listdir(d):
-            try:
-                with open(os.path.join(d, name), encoding="utf-8") as f:
-                    e = json.load(f)
-            except Exception:
-                continue
+        for e in _day_events(d):
             if e.get("ts", 0) >= since:
                 yield e
 
@@ -500,16 +579,7 @@ def _read_plays() -> dict:
 
 def _add_day(day: str, into: dict):
     """그날 채점 이벤트를 into({밈: {clients, anon}})에 더한다."""
-    import json
-    d = os.path.join(EVENT_DIR, day)
-    for name in os.listdir(d):
-        try:
-            with open(os.path.join(d, name), encoding="utf-8") as f:
-                e = json.load(f)
-        except Exception:
-            continue
-        if e.get("kind") != "score":
-            continue
+    for e in _day_events(os.path.join(EVENT_DIR, day), only_kind="score"):
         b = into.setdefault(e.get("meme_id") or "?", {"clients": [], "anon": 0})
         if not e.get("client"):
             b["anon"] += 1
@@ -542,6 +612,10 @@ def _rollup_plays(now: float, checkpoint=lambda: None) -> dict:
 
     days = sorted(d for d in (os.listdir(EVENT_DIR) if os.path.isdir(EVENT_DIR) else [])
                   if d >= oldest and os.path.isdir(os.path.join(EVENT_DIR, d)))
+    # 어제보다 전 날은 더 안 쌓인다 — 낱개 파일을 하루 한 파일로 합친다(이미 합쳤으면 할 일 없음).
+    for day in days:
+        if day < yesterday and _compact_day(day):
+            checkpoint()
     for day in days:
         if through < day < yesterday:
             _add_day(day, closed.setdefault(day, {}))

@@ -9,17 +9,51 @@ export const weekKey = () => currentWeek().id;
 
 const display = (name: string, owner: string) => name || autoName(owner);
 
-/** 랭킹판. owners = 내 이름표들(로그인이면 u:계정 과 g:기기 둘 다 — 로그인 전 기록도 내 것). 표가 없으면 null. */
-export async function boardFor(scope: RankScope, owners: string[], withOthers = false): Promise<Board | null> {
-  const service = createServiceClient();
-  const week = scope === "week" ? weekKey() : "all";
+type ScoreRow = { owner: string; name: string; score: number; title: string; updated_at: string };
+
+/**
+ * 판 전체 줄은 30초 동안 이 서버(인스턴스) 메모리에 둔다(12/27). 판이 끝날 때마다·랭킹을 열 때마다
+ * 2000줄을 새로 받아 정렬하던 것이 Vercel 무료 CPU 를 가장 많이 썼다.
+ * 내 줄은 캐시와 상관없이 매번 새로 받아 끼워 넣으므로 방금 올린 내 점수·순위는 바로 맞다.
+ * 남의 점수만 길어야 30초 늦다.
+ */
+const TABLE_TTL = 30_000;
+const tables = new Map<string, { at: number; rows: ScoreRow[]; count: number }>();
+
+async function tableFor(week: string, service: ReturnType<typeof createServiceClient>) {
+  const hit = tables.get(week);
+  if (hit && Date.now() - hit.at < TABLE_TTL) return hit;
   const [{ data, error }, { count }] = await Promise.all([
     service.from("ear_scores").select("owner, name, score, title, updated_at").eq("week", week).order("score", { ascending: false }).order("updated_at", { ascending: true }).limit(READ_MAX),
     service.from("ear_scores").select("owner", { count: "exact", head: true }).eq("week", week),
   ]);
   if (error || !data) return null;
-  // 같은 사람(로그인 전후 두 이름표)이 두 줄이면 높은 쪽만.
+  const t = { at: Date.now(), rows: data as ScoreRow[], count: count ?? data.length };
+  tables.set(week, t);
+  return t;
+}
+
+const byRank = (a: ScoreRow, b: ScoreRow) => b.score - a.score || (a.updated_at < b.updated_at ? -1 : a.updated_at > b.updated_at ? 1 : 0);
+
+/** 랭킹판. owners = 내 이름표들(로그인이면 u:계정 과 g:기기 둘 다 — 로그인 전 기록도 내 것). 표가 없으면 null. */
+export async function boardFor(scope: RankScope, owners: string[], withOthers = false): Promise<Board | null> {
+  const service = createServiceClient();
+  const week = scope === "week" ? weekKey() : "all";
+  const [table, fresh] = await Promise.all([
+    tableFor(week, service),
+    owners.length
+      ? service.from("ear_scores").select("owner, name, score, title, updated_at").eq("week", week).in("owner", owners)
+      : Promise.resolve({ data: [] as ScoreRow[], error: null }),
+  ]);
+  if (!table || fresh.error) return null;
+  // 캐시 속 내 줄(옛 점수)은 빼고 방금 받은 내 줄을 넣는다.
   const mine = new Set(owners);
+  const myRows = (fresh.data ?? []) as ScoreRow[];
+  const cachedMine = table.rows.filter((r) => mine.has(r.owner)).length;
+  const data = [...table.rows.filter((r) => !mine.has(r.owner)), ...myRows].sort(byRank);
+  // 판 전체를 다 받아 뒀으면 센 그대로가 정확하다. 2000줄을 넘으면 대략(내 줄만 갈아 끼운 수).
+  const count = table.rows.length < READ_MAX ? data.length : table.count - cachedMine + myRows.length;
+  // 같은 사람(로그인 전후 두 이름표)이 두 줄이면 높은 쪽만.
   let seenMe = false;
   const rows = data.filter((r) => {
     if (!mine.has(r.owner)) return true;
@@ -28,7 +62,7 @@ export async function boardFor(scope: RankScope, owners: string[], withOthers = 
     return true;
   });
   const all: RankRow[] = ranked(rows.map((r) => ({ name: display(r.name, r.owner), score: r.score, title: r.title, me: mine.has(r.owner), anon: !r.name })));
-  const total = Math.max(count ?? all.length, all.length) - (data.length - rows.length);
+  const total = Math.max(count, all.length) - (data.length - rows.length);
   const me = all.find((r) => r.me) ?? null;
   const above = me ? all.filter((r) => !r.me && r.score > me.score) : [];
   const nextUp = above.length ? above[above.length - 1] : null;
