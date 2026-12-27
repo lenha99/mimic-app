@@ -56,14 +56,18 @@ export function CocoTreat({ show, place }: { show: boolean; place: string }) {
     setOpen(false);
   };
   const copy = async () => {
-    track("support_copy", { via: place });
-    write({ ...read(), until: Date.now() + 30 * DAY });
+    // 복사가 실제로 됐을 때만 센다 — 클립보드가 막히고 대신 띄운 창도 취소하면 안 센다.
+    let ok = false;
     try {
       await navigator.clipboard.writeText(`${BANK} ${ACCOUNT} ${HOLDER}`);
-      setStep("copied");
+      ok = true;
     } catch {
-      window.prompt(t("길게 눌러 복사해 주세요", "Copy this"), `${BANK} ${ACCOUNT}`);
+      ok = window.prompt(t("길게 눌러 복사해 주세요", "Copy this"), `${BANK} ${ACCOUNT}`) !== null;
     }
+    if (!ok) return;
+    track("support_copy", { via: place });
+    write({ ...read(), until: Date.now() + 30 * DAY });
+    setStep("copied");
   };
 
   return (
