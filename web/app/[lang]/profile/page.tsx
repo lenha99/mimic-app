@@ -103,7 +103,7 @@ export default async function ProfilePage() {
 
       {profile ? (
         <div className={styles.stack}>
-          {admin && <AdminLinks pending={admin.pending} feedback={admin.feedback} reported={admin.reported} />}
+          {admin && <AdminLinks pending={admin.pending} feedback={admin.feedback} reported={admin.reported} support={admin.support} />}
           <PassCard />
           <LoungeCard via="profile" />
           <MySocial
@@ -158,16 +158,19 @@ export default async function ProfilePage() {
 }
 
 /** 운영자면 메뉴에 띄울 숫자, 아니면 null. */
-async function adminCounts(): Promise<{ pending: number; feedback: number; reported: number } | null> {
+async function adminCounts(): Promise<{ pending: number; feedback: number; reported: number; support: { waiting: number; fans: number } } | null> {
   if (!(await isAdmin())) return null;
   const service = createServiceClient();
   const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
-  const [{ count: pending }, { count: feedback }, { count: reported }] = await Promise.all([
+  const [{ count: pending }, { count: feedback }, { count: reported }, { count: waiting }, { count: fans }] = await Promise.all([
     service.from("challenges").select("id", { count: "exact", head: true }).eq("status", "pending"),
     service.from("app_feedback").select("id", { count: "exact", head: true }).gte("created_at", since),
     service.from("weekly_entries").select("id", { count: "exact", head: true }).gt("reports", 0),
+    // 후원(마이그레이션 42) — 표가 없으면 0
+    service.from("supporters").select("owner", { count: "exact", head: true }).eq("times", 0).gte("created_at", since),
+    service.from("supporters").select("owner", { count: "exact", head: true }).gt("times", 0),
   ]);
-  return { pending: pending ?? 0, feedback: feedback ?? 0, reported: reported ?? 0 };
+  return { pending: pending ?? 0, feedback: feedback ?? 0, reported: reported ?? 0, support: { waiting: waiting ?? 0, fans: fans ?? 0 } };
 }
 
 /** 내 목소리에 돌아온 것 — 구독자 수, 안 읽은 알림(메시지 제외), 안 읽은 메시지. 표가 아직 없으면 0. */

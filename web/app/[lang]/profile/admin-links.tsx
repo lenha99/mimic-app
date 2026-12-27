@@ -6,10 +6,30 @@ import styles from "./profile.module.css";
  * 운영자 메뉴 — 운영자 계정(admins 표)으로 로그인했을 때만 프로필 맨 위에 뜬다.
  * 폰에 설치한 앱에는 주소창이 없어서 /admin 주소를 칠 데가 없다.
  */
-export function AdminLinks({ pending, feedback, reported }: { pending: number; feedback: number; reported: number }) {
+export function AdminLinks({
+  pending,
+  feedback,
+  reported,
+  support,
+}: {
+  pending: number;
+  feedback: number;
+  reported: number;
+  /** 후원 코드만 받고 아직 확인 전(최근 7일) · 후원자 수 */
+  support: { waiting: number; fans: number };
+}) {
   return (
     <div className={styles.adminCard}>
       <div className="eyebrow">운영자</div>
+      <Link href="/admin/support" className={styles.adminRow}>
+        <span>
+          <b>🍪 후원 확인</b>
+          <small>
+            {support.waiting > 0 ? `코드 받은 사람 ${support.waiting}명 (7일)` : "새 코드 없음"} · 후원자 {support.fans}명 · 입금자명 코드로 승인
+          </small>
+        </span>
+        <i aria-hidden="true">→</i>
+      </Link>
       <Link href="/admin/feedback" className={styles.adminRow}>
         <span>
           <b>피드백 모아보기</b>
