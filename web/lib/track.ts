@@ -171,6 +171,7 @@ const ONCE_PER_VISIT = new Set<TrackKind>([
   "practice_view",
   "weekly_view",
   "install_help",
+  "support_view",
 ]);
 
 function seenThisVisit(kind: TrackKind, memeId?: string): boolean {
