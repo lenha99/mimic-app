@@ -145,6 +145,11 @@ export type TrackKind =
   | "ear_name"
   // 설치한 앱의 "로그인하고 기록 지키기"
   | "app_login_tap"
+  // 12/27 — 코코 간식(후원) 카드: 보임 · 사 주기 누름 · 닫음 (via=자리)
+  | "support_view"
+  | "support_tap"
+  | "support_close"
+  | "support_copy"
   | "inapp_bar"
   | "inapp_open";
 
@@ -166,6 +171,7 @@ const ONCE_PER_VISIT = new Set<TrackKind>([
   "practice_view",
   "weekly_view",
   "install_help",
+  "support_view",
 ]);
 
 function seenThisVisit(kind: TrackKind, memeId?: string): boolean {

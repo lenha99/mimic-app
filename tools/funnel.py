@@ -84,6 +84,11 @@ FUNNELS = [
         ("app_open", "아이콘으로 다시 옴", None),
         ("app_login_tap", "로그인 누름", None),
     ]),
+    ("후원 (코코 간식)", [
+        ("support_view", "카드 봄", None),
+        ("support_tap", "사 주기 누름", None),
+        ("support_copy", "계좌 복사", None),
+    ]),
     ("음감 게임 · 랭킹 이름", [
         ("ear_end", "한 판 끝", None),
         ("ear_name", "이름 정함", None),

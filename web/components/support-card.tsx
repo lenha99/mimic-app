@@ -5,10 +5,10 @@ import { useT } from "@/components/lang";
 import styles from "./support-card.module.css";
 
 /** 운영자 후원 계좌 — "나" 탭 맨 아래. 광고·결제 없이 돌아가는 앱이라 계좌 한 줄과 복사 버튼만. */
-const BANK = "카카오뱅크";
-const ACCOUNT = "3333088303373";
-const HOLDER = "권규민";
-const SHOWN = "3333-08-8303373";
+export const BANK = "카카오뱅크";
+export const ACCOUNT = "3333088303373";
+export const HOLDER = "권규민";
+export const SHOWN = "3333-08-8303373";
 
 export function SupportCard() {
   const t = useT();
