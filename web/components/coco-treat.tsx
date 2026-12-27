@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Coco } from "@/components/brand/coco";
 import { useLang, useT } from "@/components/lang";
 import { useViewer } from "@/components/viewer";
@@ -62,11 +62,9 @@ export function CocoTreat({ loud, place }: { loud: boolean; place: string }) {
   const viewer = useViewer();
   /** 로그인 여부를 알 때까지(null) 기다린다 — 다른 폰에서 후원한 계정이면 서버에 물어야 해서 */
   const loggedIn = viewer === null ? null : viewer.loggedIn;
-  const done = useRef(false);
 
   useEffect(() => {
-    if (loggedIn === null || done.current) return;
-    done.current = true;
+    if (loggedIn === null) return;
     const local = loadSupport();
     const pick = (s: SupportStatus | null) => {
       if (s && s.times > seenGifts()) return "gift" as const;
