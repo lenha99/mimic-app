@@ -6,7 +6,7 @@ import { LANGS } from "@/lib/i18n";
  * 홈은 5분(revalidate 300), 갤러리는 30초 캐시라 "올렸는데 스토리에 안 떠요"가 됐다(11/4).
  * 다음 방문 때 새로 그린다 — 요청이 적어 재생성 비용은 거의 없다.
  */
-export function refreshVoicePages(entryId?: string): void {
+export function refreshVoicePages(entryId?: string, onHome = false): void {
   try {
     // 홈은 ❤ 수를 안 보여 준다 — ❤ 때는 안 버린다(올리기·내리기·픽 때만).
     if (!entryId) revalidatePath("/[lang]", "page");
