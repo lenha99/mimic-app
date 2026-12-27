@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title, description, openGraph: { title, description } };
 }
 
-export const revalidate = 300;
+export const revalidate = 86400;
 
 /** 애니 화면에서 들어온 대결 — 애니 묶음으로 열린다(바꿀 수 있다) */
 export default async function AnimeDuelPage({ searchParams }: Props) {

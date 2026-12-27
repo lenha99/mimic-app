@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** 대본은 정적, 명대사는 카탈로그를 따른다(홈과 같은 5분). */
-export const revalidate = 300;
+export const revalidate = 3600;
 
 export default async function PracticePage() {
   const [{ memes }, pulse] = await Promise.all([getMemes(), boardPulse()]);

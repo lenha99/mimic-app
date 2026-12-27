@@ -18,7 +18,7 @@ export function generateStaticParams() {
   return SCRIPTS.map((s) => ({ id: s.id }));
 }
 
-export const revalidate = 300;
+export const revalidate = 86400;
 
 async function resolve(id: string): Promise<RoomItem | null> {
   const script = findScript(id);

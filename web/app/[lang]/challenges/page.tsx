@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** 홈과 같은 5분 — 카탈로그와 친구 챌린지가 바뀌는 주기. */
-export const revalidate = 300;
+export const revalidate = 3600;
 
 const card = (m: Meme): Card => ({
   id: m.id,

@@ -140,9 +140,9 @@ async function fetchMemes(includeDraft: boolean): Promise<Meme[]> {
   return memes;
 }
 
-// 5분 캐시. 매 요청 Modal 을 부르면 홈이 정적 페이지가 될 수 없고,
+// 1시간 캐시(12/27, 5분 → 1시간). 이 값이 이걸 쓰는 페이지의 revalidate 를 끌어내린다 — 5분이면 홈 등이 5분마다 다시 그려졌다. 매 요청 Modal 을 부르면 홈이 정적 페이지가 될 수 없고,
 // 목록은 하루에 몇 번 바뀌지도 않는다.
-const cachedMemes = unstable_cache(fetchMemes, ["memes"], { revalidate: 300 });
+const cachedMemes = unstable_cache(fetchMemes, ["memes"], { revalidate: 3600 });
 
 /**
  * @param includeDraft 미공개(draft) 밈까지 받는다. 개별 챌린지 페이지는 직링크로

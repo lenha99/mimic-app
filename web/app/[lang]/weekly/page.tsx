@@ -20,10 +20,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * 30초마다 다시 만든다. 순위는 ❤ 하나에 바뀌지만 요청마다 서버에서 그리면 첫 화면이
+ * 10분마다 다시 만든다(12/27, 30초 → 10분 — 방문마다 다시 그려 Vercel 무료 CPU 를 먹었다). ❤·새 목소리는
+ * refreshVoicePages 가 그때그때 캐시를 버린다. 요청마다 서버에서 그리면 첫 화면이
  * 콜드 스타트만큼 늦는다(홈 주석 참고). 내가 누른 ❤ 는 화면이 바로 반영한다.
  */
-export const revalidate = 30;
+export const revalidate = 600;
 
 export default async function WeeklyPage() {
   const week = await liveWeek();

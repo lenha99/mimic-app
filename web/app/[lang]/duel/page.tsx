@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title, description, openGraph: { title, description } };
 }
 
-export const revalidate = 300;
+export const revalidate = 86400;
 
 /** 챌린지에서 들어온 명대사 대결 — 기본은 영화·드라마 대사 */
 export default async function DuelPage({ searchParams }: Props) {
