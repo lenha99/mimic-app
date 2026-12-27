@@ -27,6 +27,9 @@ export function keysOf(userId: string | null, client: string | null): string[] {
   return [userId ? `u:${userId}` : null, client ? `g:${client}` : null].filter((k): k is string => !!k);
 }
 
+/** PostgREST in.(…) 안 값 — 따옴표로 감싸 쉼표·괄호가 섞여도 안전하게 */
+const quote = (v: string) => `"${v.replace(/["\\]/g, "")}"`;
+
 /** 주인 이름표 — 로그인 출전작은 계정으로 묶는다 */
 export const whoOwns = (e: { owner: string; user_id: string | null }) => (e.user_id ? `u:${e.user_id}` : e.owner);
 
@@ -44,7 +47,14 @@ export async function statsBatch(people: string[][], service: Service = createSe
   const users = keys.filter((k) => k.startsWith("u:")).map((k) => k.slice(2));
   try {
     const [entries, fans, given, picks, solo, dex, fb, ranks] = await Promise.all([
-      service.from("weekly_entries").select("owner, user_id, like_count, featured_at").eq("hidden", false).limit(5000),
+      // 이 사람들 것만 — 예전엔 출전작 전부(최대 5000행)를 받아 걸렀고, /api/pass 한 번에 CPU 를 가장 많이 썼다(12/27).
+      // 아래 루프가 owner 가 keys 에 있거나 user_id 가 users 에 있는 행만 세므로 결과는 같다.
+      service
+        .from("weekly_entries")
+        .select("owner, user_id, like_count, featured_at")
+        .eq("hidden", false)
+        .or([`owner.in.(${keys.map(quote).join(",")})`, users.length ? `user_id.in.(${users.map(quote).join(",")})` : null].filter(Boolean).join(","))
+        .limit(5000),
       service.from("follows").select("creator").in("creator", keys).limit(5000),
       service.from("weekly_likes").select("voter").in("voter", keys).limit(20000),
       service.from("weekly_entries").select("id, featured_at").not("featured_at", "is", null).limit(200),

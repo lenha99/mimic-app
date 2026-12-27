@@ -9,7 +9,7 @@ import Stage from "./stage";
 type Props = { params: Promise<{ id: string }> };
 
 /** 링크로 들어오는 첫 화면 — 순위·❤ 는 30초 안쪽이면 충분하다. */
-export const revalidate = 30;
+export const revalidate = 600;
 
 /** 빈 목록이라도 있어야 위 30초 캐시가 걸린다. 없으면 볼 때마다 서버에서 다시 그린다. */
 export function generateStaticParams() {

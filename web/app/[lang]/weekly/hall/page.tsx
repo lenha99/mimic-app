@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 const MEDAL = ["🥇", "🥈", "🥉"];
 

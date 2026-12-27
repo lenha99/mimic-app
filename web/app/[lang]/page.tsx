@@ -33,7 +33,7 @@ import styles from "./page.module.css";
  * 눌렀는데 6초 동안 하얀 화면이면 대부분 닫는다. 누구인지(로그인·내 캐릭터)는
  * 브라우저에서 나중에 채운다 (components/viewer).
  */
-export const revalidate = 300;
+export const revalidate = 1800;
 
 /**
  * 홈은 "뭐부터 하지"에만 답한다 — 연습실이라는 큰 문 하나(추천 대본·목소리 갤러리가 붙어 있다), 작은 입구 둘.
