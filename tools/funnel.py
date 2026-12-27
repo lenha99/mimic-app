@@ -87,7 +87,13 @@ FUNNELS = [
     ("후원 (코코 간식)", [
         ("support_view", "카드 봄", None),
         ("support_tap", "사 주기 누름", None),
+        ("support_code", "후원 코드 받음", None),
         ("support_copy", "계좌 복사", None),
+    ]),
+    ("후원자 선물", [
+        ("support_gift_view", "선물 상자 봄", None),
+        ("support_gift", "선물 엶", None),
+        ("support_life", "후원 목숨 씀", None),
     ]),
     ("음감 게임 · 랭킹 이름", [
         ("ear_end", "한 판 끝", None),

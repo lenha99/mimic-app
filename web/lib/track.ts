@@ -150,6 +150,12 @@ export type TrackKind =
   | "support_tap"
   | "support_close"
   | "support_copy"
+  // 후원 코드 받음 · 코드 복사 · 선물 상자 보임 · 선물 엶(via=선물) · 후원 목숨 씀(via=남은 수)
+  | "support_code"
+  | "support_copy_code"
+  | "support_gift_view"
+  | "support_gift"
+  | "support_life"
   | "inapp_bar"
   | "inapp_open";
 

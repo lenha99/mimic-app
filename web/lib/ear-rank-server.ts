@@ -1,5 +1,6 @@
 import { createServiceClient } from "@/lib/supabase/service";
 import { currentWeek } from "@/lib/weekly";
+import { fanOwners } from "@/lib/support-server";
 import { autoName, mergeRows, pickLines, ranked, type Board, type RankRow, type RankScope } from "@/lib/ear-rank";
 
 /** 한 번에 읽는 줄 수 — 이보다 많아지면 아래쪽은 등수만 센다(count). */
@@ -39,11 +40,12 @@ const byRank = (a: ScoreRow, b: ScoreRow) => b.score - a.score || (a.updated_at 
 export async function boardFor(scope: RankScope, owners: string[], withOthers = false): Promise<Board | null> {
   const service = createServiceClient();
   const week = scope === "week" ? weekKey() : "all";
-  const [table, fresh] = await Promise.all([
+  const [table, fresh, fans] = await Promise.all([
     tableFor(week, service),
     owners.length
       ? service.from("ear_scores").select("owner, name, score, title, updated_at").eq("week", week).in("owner", owners)
       : Promise.resolve({ data: [] as ScoreRow[], error: null }),
+    fanOwners().catch(() => new Set<string>()),
   ]);
   if (!table || fresh.error) return null;
   // 캐시 속 내 줄(옛 점수)은 빼고 방금 받은 내 줄을 넣는다.
@@ -61,7 +63,7 @@ export async function boardFor(scope: RankScope, owners: string[], withOthers = 
     seenMe = true;
     return true;
   });
-  const all: RankRow[] = ranked(rows.map((r) => ({ name: display(r.name, r.owner), score: r.score, title: r.title, me: mine.has(r.owner), anon: !r.name })));
+  const all: RankRow[] = ranked(rows.map((r) => ({ name: display(r.name, r.owner), score: r.score, title: r.title, me: mine.has(r.owner), anon: !r.name, ...(fans.has(r.owner) ? { fan: true } : {}) })));
   const total = Math.max(count, all.length) - (data.length - rows.length);
   const me = all.find((r) => r.me) ?? null;
   const above = me ? all.filter((r) => !r.me && r.score > me.score) : [];

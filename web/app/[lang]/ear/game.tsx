@@ -40,6 +40,7 @@ import { arrivedFromInapp, InstallBanner } from "@/components/install-banner";
 import { InappBar } from "@/components/inapp-bar";
 import { AppLoginCard } from "@/components/app-login-card";
 import { CocoTreat } from "@/components/coco-treat";
+import { cocoSkinColor, loadSupport, saveSupport } from "@/lib/support";
 import { detectInstallEnv } from "@/lib/install";
 import { StoryShare, readStory, returnHref, type StoryData } from "./story-share";
 import styles from "./ear.module.css";
@@ -405,6 +406,40 @@ export default function EarGame() {
     setRevived(true);
   };
 
+  /** 후원 목숨 — 도전장 없이 이어하기(한 판에 한 번, 랭킹 검증과 같은 규칙). 서버에서 하나 줄인 뒤에 살린다. */
+  const fanLife = async () => {
+    const r = runRef.current;
+    if (!r || phaseRef.current !== "continue" || sharing || revived) return;
+    setSharing(true); // 묻는 동안 초읽기를 멈춘다
+    let left = -1;
+    try {
+      const res = await fetch("/api/support", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ client: clientId(), action: "life" }),
+      });
+      if (res.ok) left = ((await res.json()) as { left: number }).left;
+    } catch {}
+    setSharing(false);
+    if (!alive.current || phaseRef.current !== "continue") return;
+    const st = loadSupport();
+    if (left < 0) {
+      if (st) saveSupport({ ...st, lives: 0 });
+      showToast(t("후원 목숨을 못 썼어요 — 도전장으로 이어할 수 있어요", "Couldn't use a bonus life — send a challenge instead"));
+      return;
+    }
+    if (st) saveSupport({ ...st, lives: left });
+    continued.current = true;
+    track("ear_continue", { via: "fan" });
+    track("support_life", { via: String(left) });
+    const next: Run = { ...r, lives: 1 };
+    runRef.current = next;
+    setRun(next);
+    void sfx("life");
+    buzz(20);
+    setRevived(true);
+  };
+
   const resume = () => {
     const r = runRef.current;
     if (!r || phaseRef.current !== "continue" || !revived) return;
@@ -536,6 +571,7 @@ export default function EarGame() {
         vsLeft={vs && run.seed === vs.seed ? vs.score - run.score : null}
         vsName={vs?.name ?? ""}
         onRevive={() => void revive()}
+        onFanLife={() => void fanLife()}
         onGiveUp={giveUp}
         toast={toast}
       />
@@ -699,6 +735,7 @@ function ContinueView({
   vsLeft,
   vsName,
   onRevive,
+  onFanLife,
   onGiveUp,
   toast,
 }: {
@@ -710,6 +747,7 @@ function ContinueView({
   vsLeft: number | null;
   vsName: string;
   onRevive: () => void;
+  onFanLife: () => void;
   onGiveUp: () => void;
   toast: React.ReactNode;
 }) {
@@ -718,6 +756,13 @@ function ContinueView({
   const urgent = left <= 3;
   const best = typeof window !== "undefined" ? loadStats().best : 0;
   const toBest = best > run.score ? best - run.score : 0;
+  const [skin, setSkin] = useState<string | undefined>(undefined);
+  const [fanLives, setFanLives] = useState(0);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSkin(cocoSkinColor());
+    setFanLives(loadSupport()?.lives ?? 0);
+  }, []);
 
   // 도전장 보내고 돌아왔다 — 초읽기 없이, 준비되면 누르는 "이어서 하기".
   if (revived) {
@@ -728,7 +773,7 @@ function ContinueView({
             ❤️ {t("목숨 하나 받았어요", "Got an extra life")}
           </p>
           <div className={styles.revivedCoco}>
-            <Coco mood="happy" size={120} />
+            <Coco mood="happy" size={120} headsetColor={skin} />
           </div>
           <p className={styles.contScore}>
             {t("지금", "Now")} <b>{run.score.toLocaleString()}</b>
@@ -750,7 +795,7 @@ function ContinueView({
         <p className={styles.contKicker}>💔 {t("목숨이 다 떨어졌어요", "Out of lives")}</p>
         <div className={styles.ring} style={{ "--p": `${(left / CONTINUE_S) * 100}%` } as React.CSSProperties}>
           <div className={styles.ringInner}>
-            <Coco mood="think" size={84} />
+            <Coco mood="think" size={84} headsetColor={skin} />
             <b key={sec} className={styles.ringNum}>
               {sharing ? "⏸" : sec}
             </b>
@@ -769,7 +814,13 @@ function ContinueView({
                 ? t(`🔥 최고 콤보 ${run.bestCombo} — 여기서 끝내긴 아까워요`, `🔥 Best combo ${run.bestCombo} — too good to stop`)
                 : t("여기서 끝내긴 아까워요", "Too good to stop here")}
         </p>
-        <button type="button" className={styles.revive} onClick={onRevive} disabled={sharing} autoFocus>
+        {fanLives > 0 && (
+          <button type="button" className={styles.revive} onClick={onFanLife} disabled={sharing} autoFocus>
+            <span>🍪 {t("후원 목숨 쓰고 이어하기", "Use a bonus life")}</span>
+            <small>❤️ +1 · {t(`${fanLives}개 남음 · 한 판에 한 번`, `${fanLives} left · once per run`)}</small>
+          </button>
+        )}
+        <button type="button" className={styles.revive} onClick={onRevive} disabled={sharing} autoFocus={fanLives === 0}>
           <span>⚔️ {t("도전장 보내고 이어하기", "Send a challenge & continue")}</span>
           <small>❤️ +1 · {t("카톡·DM 등으로 보내면 · 한 판에 한 번", "send via any messenger · once per run")}</small>
         </button>
@@ -813,6 +864,11 @@ function ResultView({
   const newBest = run.score > before.best && before.plays > 0;
   const diff = before.last !== null ? run.score - before.last : null;
   const badge = effortBadge(before, after, lang);
+  const [skin, setSkin] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSkin(cocoSkinColor());
+  }, []);
   const happy = newBest || Boolean(vs && run.score > vs.score) || Boolean(badge) || (diff !== null && diff > 0);
   const [shown, setShown] = useState(0);
   /** 이 화면에서 정한 랭킹 이름 — 인스타 안이면 그 이름으로 "앱에 저장" 안내 */
@@ -861,7 +917,7 @@ function ResultView({
   return (
     <main className={`shell ${styles.page}`}>
       <section className={styles.result}>
-        <Coco mood={newBest || (vs && run.score > vs.score) ? "wow" : "happy"} size={104} />
+        <Coco mood={newBest || (vs && run.score > vs.score) ? "wow" : "happy"} size={104} headsetColor={skin} />
         {newBest && <p className={styles.newBest}>🎉 {t("새 최고 기록!", "New best!")}</p>}
         <p className={styles.bigScore}>{shown.toLocaleString()}</p>
         <p className={styles.unit}>{t("점", "points")}</p>
@@ -878,6 +934,8 @@ function ResultView({
 
         {/* 아직 이름이 없으면 랭킹(이름 정하기)이 스토리보다 먼저 — 이름이 없으면 남들 판에 안 보이고, 스토리 카드에도 이름이 찍힌다. */}
         {rankFirst && rankCard}
+        {/* 후원 카드 — 인스타 스토리 버튼 바로 위. 기분 좋은 판엔 크게 */}
+        <CocoTreat place="ear.result" loud={happy} />
         {submitted !== "pending" && <StoryShare data={story} toast={showToast} place="result" />}
         {!rankFirst && rankCard}
 
@@ -924,7 +982,6 @@ function ResultView({
         )}
 
         {/* 기분 좋은 판(새 기록 · 친구 이김 · 지난 판보다 오름)엔 크게, 한 판 더 바로 위에. 아니면 아래쪽에 작게 */}
-        {happy && <CocoTreat place="ear.result" loud />}
         <button type="button" className={styles.start} onClick={onRetry} autoFocus>
           🔁 {t("한 판 더", "Play again")}
         </button>
@@ -932,7 +989,6 @@ function ResultView({
           ⚔️ {t("DM으로 같은 문제 보내기", "Send the same test by DM")}
         </button>
         <p className={styles.hint}>{t("친구는 이 판과 똑같은 문제를 받아요", "Your friend gets the exact same questions")}</p>
-        {!happy && <CocoTreat place="ear.result" loud={false} />}
         <Link href="/" className={styles.home}>
           {t("홈으로", "Home")}
         </Link>

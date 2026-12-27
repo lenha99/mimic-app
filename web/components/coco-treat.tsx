@@ -2,110 +2,238 @@
 
 import { useEffect, useState } from "react";
 import { Coco } from "@/components/brand/coco";
-import { useT } from "@/components/lang";
+import { useLang, useT } from "@/components/lang";
 import { ACCOUNT, BANK, HOLDER, SHOWN } from "@/components/support-card";
+import { clientId } from "@/lib/client-id";
+import { cocoSkinColor, giftLabel, loadSupport, markGiftSeen, saveSupport, seenGifts, type SupportStatus } from "@/lib/support";
 import { track } from "@/lib/track";
 
 /**
- * 코코 간식 사 주기 — 결과 화면의 후원 카드(12/27). 계좌는 "나" 탭 후원 카드(support-card)와 같다.
- * 결과 화면마다 작게 띄운다. 기분 좋은 판(새 기록·친구 이김·지난 판보다 오름)엔 loud — 크고 위쪽에.
- * 닫으면 하루, 계좌를 복사했으면 30일 동안 안 띄운다 — 매 판 같은 걸 또 닫게 하지 않게.
+ * 코코 간식 사 주기 — 결과 화면의 후원 카드(12/27). 인스타 스토리 버튼 바로 위.
+ * 결과 화면마다 띄우고, 기분 좋은 판(새 기록·친구 이김·지난 판보다 오름)엔 loud — 크게.
+ *
+ *  사 주기 → 후원 코드 발급(/api/support) → "입금자명을 코드로 바꿔 보내 주세요" + 계좌
+ *  → 운영자가 /admin/support 에서 승인 → 다음 결과 화면에서 🎁 선물 열기(랜덤: 헤드셋 색 · 후원 목숨 3개)
+ *  → 그 뒤엔 "🍪 코코 후원자" 작은 카드(또 사 주기 가능)
+ *
+ * 닫으면 하루 동안 안 띄운다. 코드 표(마이그레이션 42)가 없으면 계좌만 보여 준다.
  */
 const KEY = "mimic:support";
 const DAY = 86_400_000;
+/** 확인 전(코드만 받음)이면 결과 화면 열 때마다, 후원자면 10분에 한 번 상태를 새로 받는다 */
+const REFRESH_MS = 10 * 60_000;
 
-type Seen = { until?: number };
-
-function read(): Seen {
+function hiddenUntil(): number {
   try {
-    return JSON.parse(localStorage.getItem(KEY) || "{}") as Seen;
+    return Number(JSON.parse(localStorage.getItem(KEY) || "{}").until ?? 0);
   } catch {
-    return {};
+    return 0;
   }
 }
-function write(s: Seen) {
+function hideFor(ms: number) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    localStorage.setItem(KEY, JSON.stringify({ until: Date.now() + ms }));
+  } catch {}
+}
+
+async function copyText(text: string, fallbackLabel: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
   } catch {
-    // 저장 못 하면 다음에 또 뜰 뿐이다.
+    return window.prompt(fallbackLabel, text) !== null;
   }
 }
+
+type Step = "ask" | "account" | "gift" | "fan";
 
 export function CocoTreat({ loud, place }: { loud: boolean; place: string }) {
   const t = useT();
+  const lang = useLang();
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<"ask" | "account" | "copied">("ask");
+  const [step, setStep] = useState<Step>("ask");
+  const [status, setStatus] = useState<SupportStatus | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const [copied, setCopied] = useState<"" | "account" | "code">("");
+  const [busy, setBusy] = useState(false);
+  const via = `${place}.${loud ? "loud" : "quiet"}`;
 
   useEffect(() => {
-    if ((read().until ?? 0) > Date.now()) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setOpen(true);
-    track("support_view", { via: `${place}.${loud ? "loud" : "quiet"}` });
-  }, [loud, place]);
+    const local = loadSupport();
+    const pick = (s: SupportStatus | null) => {
+      if (s && s.times > seenGifts()) return "gift" as const;
+      if (s && s.times > 0) return "fan" as const;
+      return null;
+    };
+    const show = (s: SupportStatus | null) => {
+      const special = pick(s);
+      if (!special && hiddenUntil() > Date.now()) return;
+      setStatus(s);
+      setStep(special ?? "ask");
+      setOpen(true);
+      track(special === "gift" ? "support_gift_view" : "support_view", { via });
+    };
+    if (!local || (local.times > 0 && Date.now() - local.at < REFRESH_MS)) {
+      show(local);
+      return;
+    }
+    // 코드를 받아 둔 사람만 서버에 묻는다 — 모든 결과 화면에서 부르면 서버 일이 는다.
+    let alive = true;
+    fetch(`/api/support?client=${clientId()}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { status: SupportStatus | null } | null) => {
+        if (!alive) return;
+        if (j?.status) saveSupport(j.status);
+        show(j?.status ?? local);
+      })
+      .catch(() => alive && show(local));
+    return () => {
+      alive = false;
+    };
+    // 결과 화면이 뜰 때 한 번
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (!open) return null;
 
-  const dismiss = () => {
-    track("support_close", { via: `${place}.${loud ? "loud" : "quiet"}.${step}` });
-    write({ ...read(), until: Date.now() + DAY });
-    setOpen(false);
-  };
-  const copy = async () => {
-    // 복사가 실제로 됐을 때만 센다 — 클립보드가 막히고 대신 띄운 창도 취소하면 안 센다.
-    let ok = false;
+  const getCode = async () => {
+    track("support_tap", { via });
+    setStep("account");
+    if (status?.code) return;
+    setBusy(true);
     try {
-      await navigator.clipboard.writeText(`${BANK} ${ACCOUNT} ${HOLDER}`);
-      ok = true;
+      const r = await fetch("/api/support", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ client: clientId() }),
+      });
+      const j = r.ok ? ((await r.json()) as { status: SupportStatus }) : null;
+      if (j?.status) {
+        saveSupport(j.status);
+        setStatus(j.status);
+        track("support_code", { via });
+      }
     } catch {
-      ok = window.prompt(t("길게 눌러 복사해 주세요", "Copy this"), `${BANK} ${ACCOUNT}`) !== null;
+      // 코드 없이 계좌만 보여 준다.
+    } finally {
+      setBusy(false);
     }
-    if (!ok) return;
-    track("support_copy", { via: `${place}.${loud ? "loud" : "quiet"}` });
-    write({ ...read(), until: Date.now() + 30 * DAY });
-    setStep("copied");
   };
 
+  const copy = async (what: "account" | "code") => {
+    const text = what === "account" ? `${BANK} ${ACCOUNT} ${HOLDER}` : (status?.code ?? "");
+    if (!text) return;
+    if (!(await copyText(text, t("길게 눌러 복사해 주세요", "Copy this")))) return;
+    track(what === "account" ? "support_copy" : "support_copy_code", { via });
+    setCopied(what);
+  };
+
+  const dismiss = () => {
+    track("support_close", { via: `${via}.${step}` });
+    hideFor(DAY);
+    setOpen(false);
+  };
+
+  const openGift = () => {
+    if (!status) return;
+    track("support_gift", { via: status.gift });
+    markGiftSeen(status.times);
+    setRevealed(true);
+  };
+
+  const big = loud || step === "gift";
+  const skin = typeof window !== "undefined" ? cocoSkinColor() : undefined;
+
+  /* 선물 상자 / 후원자 카드 ------------------------------------------------------- */
+  if (step === "gift" && status) {
+    return (
+      <div style={{ ...card, ...loudCard }}>
+        <div style={row}>
+          <Coco mood="wow" size={60} headsetColor={revealed ? skin : undefined} />
+          <span style={{ display: "grid", gap: 2, flex: 1, minWidth: 0 }}>
+            <b style={{ fontSize: 17 }}>{revealed ? t("선물 도착!", "Your gift!") : t("후원 고마워요! 🎁 선물이 왔어요", "Thank you! 🎁 A gift for you")}</b>
+            <small style={sub}>
+              {revealed
+                ? `${giftLabel(status.gift, lang)} · ${t("랭킹 이름 옆엔 🍪", "🍪 next to your rank name")}`
+                : t("코코가 랜덤 선물을 골랐어요", "Coco picked a random gift")}
+            </small>
+          </span>
+          {!revealed && (
+            <button type="button" style={go} onClick={openGift}>
+              {t("열기", "Open")}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (step === "fan" && status) {
+    return (
+      <div style={card}>
+        <div style={row}>
+          <Coco mood="happy" size={40} headsetColor={skin} />
+          <span style={{ display: "grid", gap: 2, flex: 1, minWidth: 0 }}>
+            <b style={{ fontSize: 14 }}>🍪 {t("코코 후원자", "Coco supporter")}</b>
+            <small style={sub}>
+              {status.lives > 0
+                ? t(`후원 목숨 ${status.lives}개 남음 · 목숨이 다 떨어지면 쓸 수 있어요`, `${status.lives} bonus lives left · use when you run out`)
+                : t("코코가 계속 노래할 수 있어요, 고마워요!", "Coco keeps singing thanks to you!")}
+            </small>
+          </span>
+          <button type="button" style={ghost} onClick={() => void getCode()}>
+            {t("또 사 주기", "Treat again")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  /* 사 주기 → 계좌·코드 ------------------------------------------------------------ */
   return (
-    <div style={loud ? { ...card, ...loudCard } : card}>
+    <div style={big ? { ...card, ...loudCard } : card}>
       <div style={row}>
-        <Coco mood={loud ? "wow" : "happy"} size={loud ? 60 : 40} />
+        <Coco mood={loud ? "wow" : "happy"} size={loud ? 60 : 40} headsetColor={skin} />
         <span style={{ display: "grid", gap: 2, flex: 1, minWidth: 0 }}>
           <b style={{ fontSize: loud ? 17 : 14 }}>
-            {step === "copied"
-              ? t("고마워요! 코코가 냠냠 🍪", "Thank you! Coco says nom 🍪")
-              : loud
-                ? t("기록 올랐다! 코코한테 간식 하나? 🍪", "Nice run! Treat Coco? 🍪")
-                : t("재밌었다면 코코 간식 하나 🍪", "Enjoyed it? Treat Coco 🍪")}
+            {loud ? t("기록 올랐다! 코코한테 간식 하나? 🍪", "Nice run! Treat Coco? 🍪") : t("코코가 계속 노래할 수 있게 도와주세요 🍪", "Help Coco keep singing 🍪")}
           </b>
-          <small style={sub}>
-            {step === "copied"
-              ? t("계좌를 복사했어요 · 은행 앱에서 보내 주세요", "Account copied · send from your bank app")
-              : t("광고 없는 1인 개발 앱 · 1,000원부터", "No ads, made by one person · any amount")}
-          </small>
+          <small style={sub}>{t("후원하면 랜덤 선물 드림! 🎁 배지·코코 헤드셋·목숨", "Random gift for supporters! 🎁 badge · headset · lives")}</small>
         </span>
         {step === "ask" && (
-          <button
-            type="button"
-            style={go}
-            onClick={() => {
-              track("support_tap", { via: `${place}.${loud ? "loud" : "quiet"}` });
-              setStep("account");
-            }}
-          >
+          <button type="button" style={go} onClick={() => void getCode()}>
             {t("사 주기", "Treat")}
           </button>
         )}
-        <button type="button" aria-label={t("닫기", "Close")} style={close} onClick={dismiss}>
-          ×
-        </button>
+        {step !== "fan" && (
+          <button type="button" aria-label={t("닫기", "Close")} style={close} onClick={dismiss}>
+            ×
+          </button>
+        )}
       </div>
-      {step !== "ask" && (
-        <button type="button" style={account} onClick={copy}>
-          <span>
-            {BANK} <b>{SHOWN}</b> {HOLDER}
-          </span>
-          <small style={{ color: "var(--volt)", fontWeight: 800 }}>{step === "copied" ? t("✓ 복사됨", "✓ Copied") : t("복사", "Copy")}</small>
-        </button>
+      {step === "account" && (
+        <div style={{ display: "grid", gap: 8 }}>
+          {status?.code ? (
+            <>
+              <p style={howTo}>
+                {t("① 입금자명을 이 코드로 바꿔서 보내 주세요", "① Put this code as the sender name")}
+              </p>
+              <button type="button" style={codeBox} onClick={() => void copy("code")}>
+                <b style={{ fontSize: 20, letterSpacing: 1 }}>{status.code}</b>
+                <small style={copyTag}>{copied === "code" ? t("✓ 복사됨", "✓ Copied") : t("복사", "Copy")}</small>
+              </button>
+              <p style={howTo}>{t("② 아래 계좌로 · 확인되면 다음 판 끝에 선물이 와요", "② Send to this account · your gift arrives after we check")}</p>
+            </>
+          ) : busy ? (
+            <p style={howTo}>{t("코드 만드는 중…", "Making your code…")}</p>
+          ) : null}
+          <button type="button" style={account} onClick={() => void copy("account")}>
+            <span>
+              {BANK} <b>{SHOWN}</b> {HOLDER}
+            </span>
+            <small style={copyTag}>{copied === "account" ? t("✓ 복사됨", "✓ Copied") : t("복사", "Copy")}</small>
+          </button>
+        </div>
       )}
     </div>
   );
@@ -129,6 +257,8 @@ const loudCard: React.CSSProperties = {
 };
 const row: React.CSSProperties = { display: "flex", alignItems: "center", gap: 10 };
 const sub: React.CSSProperties = { fontSize: 12.5, color: "var(--ash)", wordBreak: "keep-all" };
+const howTo: React.CSSProperties = { margin: 0, fontSize: 13, color: "var(--white)", wordBreak: "keep-all" };
+const copyTag: React.CSSProperties = { color: "var(--volt)", fontWeight: 800 };
 const go: React.CSSProperties = {
   flex: "none",
   padding: "8px 14px",
@@ -139,6 +269,14 @@ const go: React.CSSProperties = {
   fontSize: 14,
   fontWeight: 800,
   cursor: "pointer",
+};
+const ghost: React.CSSProperties = {
+  ...go,
+  background: "transparent",
+  border: "1px solid rgba(255, 201, 60, 0.6)",
+  color: "var(--volt)",
+  fontSize: 13,
+  padding: "6px 10px",
 };
 const close: React.CSSProperties = {
   flex: "none",
@@ -164,3 +302,4 @@ const account: React.CSSProperties = {
   fontSize: 14,
   cursor: "pointer",
 };
+const codeBox: React.CSSProperties = { ...account, border: "1.5px solid var(--volt)", background: "rgba(255, 201, 60, 0.1)" };
