@@ -30,11 +30,14 @@ export function Coco({
   label,
   className,
   headset = true,
+  headsetColor,
 }: {
   mood?: CocoMood;
   size?: number;
   /** 녹음 부스 헤드셋. 아주 작게 그릴 땐(파비콘 등) 꺼서 얼굴만 */
   headset?: boolean;
+  /** 헤드셋 색 — 후원 선물(lib/support SKINS). 없으면 기본 검정 */
+  headsetColor?: string;
   /** 스크린리더용. 없으면 장식. */
   label?: string;
   className?: string;
@@ -106,13 +109,13 @@ export function Coco({
       {/* 헤드셋 — 녹음 부스. 귀여움은 얼굴이 맡고, 소품은 "연습하는 곳"을 말한다 */}
       {headset && (
         <g>
-          <path d="M33 104 C30 30 170 30 167 104" stroke={c.ink} strokeWidth="8" fill="none" strokeLinecap="round" />
-          <rect x="19" y="88" width="24" height="36" rx="10" fill={c.ink} />
-          <rect x="157" y="88" width="24" height="36" rx="10" fill={c.ink} />
+          <path d="M33 104 C30 30 170 30 167 104" stroke={headsetColor ?? c.ink} strokeWidth="8" fill="none" strokeLinecap="round" />
+          <rect x="19" y="88" width="24" height="36" rx="10" fill={headsetColor ?? c.ink} />
+          <rect x="157" y="88" width="24" height="36" rx="10" fill={headsetColor ?? c.ink} />
           <rect x="25" y="96" width="7" height="20" rx="3.5" fill={c.cheek} />
           <rect x="168" y="96" width="7" height="20" rx="3.5" fill={c.cheek} />
-          <path d="M31 122 Q38 146 70 140" stroke={c.ink} strokeWidth="5" fill="none" strokeLinecap="round" />
-          <rect x="68" y="133" width="14" height="13" rx="6" fill={c.ink} />
+          <path d="M31 122 Q38 146 70 140" stroke={headsetColor ?? c.ink} strokeWidth="5" fill="none" strokeLinecap="round" />
+          <rect x="68" y="133" width="14" height="13" rx="6" fill={headsetColor ?? c.ink} />
         </g>
       )}
 

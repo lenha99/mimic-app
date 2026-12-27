@@ -6,7 +6,7 @@
  */
 export type RankScope = "week" | "all";
 
-export type RankRow = { rank: number; name: string; score: number; title: string; me: boolean; anon?: boolean };
+export type RankRow = { rank: number; name: string; score: number; title: string; me: boolean; anon?: boolean; /** 코코 후원자 🍪 */ fan?: boolean };
 /** 줄 사이에 접힌 사람 수 */
 export type RankGap = { gap: number };
 export type RankLine = RankRow | RankGap;

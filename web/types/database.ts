@@ -446,6 +446,12 @@ export interface Database {
         Update: { name?: string };
         Relationships: [];
       };
+      supporters: {
+        Row: { owner: string; code: string; created_at: string; approved_at: string | null; times: number; skins: string[]; lives: number; last_gift: string };
+        Insert: { owner: string; code: string; created_at?: string; approved_at?: string | null; times?: number; skins?: string[]; lives?: number; last_gift?: string };
+        Update: { owner?: string; approved_at?: string | null; times?: number; skins?: string[]; lives?: number; last_gift?: string };
+        Relationships: [];
+      };
       voice_dex: {
         Row: { owner: string; type_id: string; first_at: string };
         Insert: { owner: string; type_id: string; first_at?: string };
@@ -781,6 +787,10 @@ export interface Database {
       ear_submit: {
         Args: { p_owner: string; p_week: string; p_score: number; p_title: string; p_name: string; p_combo: number };
         Returns: undefined;
+      };
+      support_use_life: {
+        Args: { p_owners: string[] };
+        Returns: number | null;
       };
       relay_bump_listen: {
         Args: { p_scene: string };
