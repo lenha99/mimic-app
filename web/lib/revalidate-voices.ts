@@ -8,8 +8,8 @@ import { LANGS } from "@/lib/i18n";
  */
 export function refreshVoicePages(entryId?: string, onHome = false): void {
   try {
-    // 홈은 ❤ 수를 안 보여 준다 — ❤ 때는 안 버린다(올리기·내리기·픽 때만).
-    if (!entryId) revalidatePath("/[lang]", "page");
+    // 홈은 운영자 픽 하나의 ❤ 수만 보여 준다 — ❤ 때는 그 목소리가 픽일 때만 버린다(onHome).
+    if (!entryId || onHome) revalidatePath("/[lang]", "page");
     revalidatePath("/[lang]/weekly", "page");
     if (entryId) {
       // ❤ 하나엔 그 목소리 화면만(12/27). 예전엔 모든 출전작 화면을 버려 다음 방문마다 다시 그렸다.
