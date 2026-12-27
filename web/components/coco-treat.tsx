@@ -14,7 +14,7 @@ import { track } from "@/lib/track";
  * 결과 화면마다 띄우고, 기분 좋은 판(새 기록·친구 이김·지난 판보다 오름)엔 loud — 크게.
  *
  *  사 주기 → 후원 코드 발급(/api/support) → "입금자명을 코드로 바꿔 보내 주세요" + 계좌
- *  → 운영자가 /admin/support 에서 승인 → 다음 결과 화면에서 🎁 선물 열기(랜덤: 헤드셋 색 · 후원 목숨 3개)
+ *  → 운영자가 /admin/support 에서 승인(안내는 "24시간 안에") → 다음 결과 화면에서 🎁 선물 열기(랜덤: 헤드셋 색 · 후원 목숨 3개)
  *  → 그 뒤엔 "🍪 코코 후원자" 작은 카드(또 사 주기 가능)
  *
  * 닫으면 하루 동안 안 띄운다. 코드 표(마이그레이션 42)가 없으면 계좌만 보여 준다.
@@ -207,7 +207,7 @@ export function CocoTreat({ loud, place }: { loud: boolean; place: string }) {
           <b style={{ fontSize: loud ? 17 : 14 }}>
             {loud ? t("기록 올랐다! 코코한테 간식 하나? 🍪", "Nice run! Treat Coco? 🍪") : t("코코가 계속 노래할 수 있게 도와주세요 🍪", "Help Coco keep singing 🍪")}
           </b>
-          <small style={sub}>{t("후원하면 랜덤 선물 드림! 🎁 배지·코코 헤드셋·목숨", "Random gift for supporters! 🎁 badge · headset · lives")}</small>
+          <small style={sub}>{t("100원 이상 후원하면 랜덤 선물! 🎁", "Support from 100 won — get a random gift! 🎁")}</small>
         </span>
         {step === "ask" && (
           <button type="button" style={go} onClick={() => void getCode()}>
@@ -231,7 +231,7 @@ export function CocoTreat({ loud, place }: { loud: boolean; place: string }) {
                 <b style={{ fontSize: 20, letterSpacing: 1 }}>{status.code}</b>
                 <small style={copyTag}>{copied === "code" ? t("✓ 복사됨", "✓ Copied") : t("복사", "Copy")}</small>
               </button>
-              <p style={howTo}>{t("② 아래 계좌로 · 확인되면 다음 판 끝에 선물이 와요", "② Send to this account · your gift arrives after we check")}</p>
+              <p style={howTo}>{t("② 아래 계좌로 보내면 24시간 안에 선물이 와요 🎁", "② Send to this account — your gift arrives within 24 hours 🎁")}</p>
             </>
           ) : busy ? (
             <p style={howTo}>{t("코드 만드는 중…", "Making your code…")}</p>
