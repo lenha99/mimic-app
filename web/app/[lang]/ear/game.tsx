@@ -39,6 +39,7 @@ import { IntroRank, NameEdit, NextTitle, RankCard, loadBoard, submitRun, type Su
 import { arrivedFromInapp, InstallBanner } from "@/components/install-banner";
 import { InappBar } from "@/components/inapp-bar";
 import { AppLoginCard } from "@/components/app-login-card";
+import { CocoTreat } from "@/components/coco-treat";
 import { detectInstallEnv } from "@/lib/install";
 import { StoryShare, readStory, returnHref, type StoryData } from "./story-share";
 import styles from "./ear.module.css";
@@ -928,6 +929,11 @@ function ResultView({
           ⚔️ {t("DM으로 같은 문제 보내기", "Send the same test by DM")}
         </button>
         <p className={styles.hint}>{t("친구는 이 판과 똑같은 문제를 받아요", "Your friend gets the exact same questions")}</p>
+        {/* 기분 좋은 순간에만 — 새 기록 · 친구 이김 · 지난 판보다 오름. 첫 판엔 안 띄운다 */}
+        <CocoTreat
+          place="ear.result"
+          show={before.plays > 0 && (newBest || Boolean(vs && run.score > vs.score) || Boolean(badge) || (diff !== null && diff > 0))}
+        />
         <Link href="/" className={styles.home}>
           {t("홈으로", "Home")}
         </Link>

@@ -1,0 +1,158 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Coco } from "@/components/brand/coco";
+import { useT } from "@/components/lang";
+import { ACCOUNT, BANK, HOLDER, SHOWN } from "@/components/support-card";
+import { track } from "@/lib/track";
+
+/**
+ * 코코 간식 사 주기 — 결과 화면의 후원 카드(12/27). 계좌는 "나" 탭 후원 카드(support-card)와 같다.
+ * 돈을 낼 사람이 있는지 처음 재 보는 자리. 기분 좋은 순간(새 기록·친구 이김·지난 판보다 오름)에만 띄우고,
+ * 한 기기에 하루 한 번까지. 닫으면 7일, 계좌를 복사했으면 30일 동안 안 띄운다 — 게임 재미를 깎지 않게.
+ */
+const KEY = "mimic:support";
+const DAY = 86_400_000;
+
+type Seen = { shown?: number; until?: number };
+
+function read(): Seen {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) || "{}") as Seen;
+  } catch {
+    return {};
+  }
+}
+function write(s: Seen) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    // 저장 못 하면 다음에 또 뜰 뿐이다.
+  }
+}
+
+export function CocoTreat({ show, place }: { show: boolean; place: string }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<"ask" | "account" | "copied">("ask");
+
+  useEffect(() => {
+    if (!show) return;
+    const now = Date.now();
+    const s = read();
+    if ((s.until ?? 0) > now) return;
+    if (s.shown && now - s.shown < DAY) return;
+    write({ ...s, shown: now });
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOpen(true);
+    track("support_view", { via: place });
+  }, [show, place]);
+
+  if (!open) return null;
+
+  const dismiss = () => {
+    track("support_close", { via: `${place}.${step}` });
+    write({ ...read(), until: Date.now() + 7 * DAY });
+    setOpen(false);
+  };
+  const copy = async () => {
+    track("support_copy", { via: place });
+    write({ ...read(), until: Date.now() + 30 * DAY });
+    try {
+      await navigator.clipboard.writeText(`${BANK} ${ACCOUNT} ${HOLDER}`);
+      setStep("copied");
+    } catch {
+      window.prompt(t("길게 눌러 복사해 주세요", "Copy this"), `${BANK} ${ACCOUNT}`);
+    }
+  };
+
+  return (
+    <div style={card}>
+      <div style={row}>
+        <Coco mood="happy" size={44} />
+        <span style={{ display: "grid", gap: 2, flex: 1, minWidth: 0 }}>
+          <b style={{ fontSize: 15 }}>
+            {step === "copied" ? t("고마워요! 코코가 냠냠 🍪", "Thank you! Coco says nom 🍪") : t("재밌었다면 코코 간식 하나 🍪", "Enjoyed it? Treat Coco 🍪")}
+          </b>
+          <small style={sub}>
+            {step === "copied"
+              ? t("계좌를 복사했어요 · 은행 앱에서 보내 주세요", "Account copied · send from your bank app")
+              : t("광고 없이 혼자 만드는 앱이에요 · 1,000원부터", "No ads, made by one person · any amount")}
+          </small>
+        </span>
+        {step === "ask" && (
+          <button
+            type="button"
+            style={go}
+            onClick={() => {
+              track("support_tap", { via: place });
+              setStep("account");
+            }}
+          >
+            {t("사 주기", "Treat")}
+          </button>
+        )}
+        <button type="button" aria-label={t("닫기", "Close")} style={close} onClick={dismiss}>
+          ×
+        </button>
+      </div>
+      {step !== "ask" && (
+        <button type="button" style={account} onClick={copy}>
+          <span>
+            {BANK} <b>{SHOWN}</b> {HOLDER}
+          </span>
+          <small style={{ color: "var(--volt)", fontWeight: 800 }}>{step === "copied" ? t("✓ 복사됨", "✓ Copied") : t("복사", "Copy")}</small>
+        </button>
+      )}
+    </div>
+  );
+}
+
+const card: React.CSSProperties = {
+  width: "100%",
+  display: "grid",
+  gap: 10,
+  padding: "10px 10px 10px 12px",
+  borderRadius: 18,
+  border: "1px solid rgba(255, 201, 60, 0.45)",
+  background: "linear-gradient(120deg, rgba(255, 201, 60, 0.18), rgba(255, 122, 69, 0.08) 70%), var(--panel)",
+  color: "var(--white)",
+  textAlign: "left",
+};
+const row: React.CSSProperties = { display: "flex", alignItems: "center", gap: 10 };
+const sub: React.CSSProperties = { fontSize: 12.5, color: "var(--ash)", wordBreak: "keep-all" };
+const go: React.CSSProperties = {
+  flex: "none",
+  padding: "8px 14px",
+  border: 0,
+  borderRadius: 14,
+  background: "var(--volt)",
+  color: "var(--on-accent, var(--stage))",
+  fontSize: 14,
+  fontWeight: 800,
+  cursor: "pointer",
+};
+const close: React.CSSProperties = {
+  flex: "none",
+  width: 28,
+  height: 28,
+  border: 0,
+  background: "transparent",
+  color: "var(--ash)",
+  fontSize: 20,
+  lineHeight: 1,
+  cursor: "pointer",
+};
+const account: React.CSSProperties = {
+  display: "flex",
+  justifyContent: "space-between",
+  alignItems: "center",
+  gap: 8,
+  padding: "10px 12px",
+  borderRadius: 12,
+  border: "1px dashed rgba(255, 201, 60, 0.5)",
+  background: "rgba(0, 0, 0, 0.2)",
+  color: "var(--white)",
+  fontSize: 14,
+  cursor: "pointer",
+};
