@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Coco } from "@/components/brand/coco";
 import { useLang, useT } from "@/components/lang";
+import { useViewer } from "@/components/viewer";
 import { ACCOUNT, BANK, HOLDER, SHOWN } from "@/components/support-card";
 import { clientId } from "@/lib/client-id";
 import { cocoSkinColor, giftLabel, loadSupport, markGiftSeen, saveSupport, seenGifts, type SupportStatus } from "@/lib/support";
@@ -22,6 +23,7 @@ const KEY = "mimic:support";
 const DAY = 86_400_000;
 /** 확인 전(코드만 받음)이면 결과 화면 열 때마다, 후원자면 10분에 한 번 상태를 새로 받는다 */
 const REFRESH_MS = 10 * 60_000;
+const CHECKED = "mimic:support.checked";
 
 function hiddenUntil(): number {
   try {
@@ -57,8 +59,14 @@ export function CocoTreat({ loud, place }: { loud: boolean; place: string }) {
   const [copied, setCopied] = useState<"" | "account" | "code">("");
   const [busy, setBusy] = useState(false);
   const via = `${place}.${loud ? "loud" : "quiet"}`;
+  const viewer = useViewer();
+  /** 로그인 여부를 알 때까지(null) 기다린다 — 다른 폰에서 후원한 계정이면 서버에 물어야 해서 */
+  const loggedIn = viewer === null ? null : viewer.loggedIn;
+  const done = useRef(false);
 
   useEffect(() => {
+    if (loggedIn === null || done.current) return;
+    done.current = true;
     const local = loadSupport();
     const pick = (s: SupportStatus | null) => {
       if (s && s.times > seenGifts()) return "gift" as const;
@@ -73,11 +81,14 @@ export function CocoTreat({ loud, place }: { loud: boolean; place: string }) {
       setOpen(true);
       track(special === "gift" ? "support_gift_view" : "support_view", { via });
     };
-    if (!local || (local.times > 0 && Date.now() - local.at < REFRESH_MS)) {
+    // 서버에 묻는 건 코드를 받아 둔 사람, 또는 이 기기에 기록이 없는 로그인 계정(탭당 한 번) —
+    // 모든 결과 화면에서 부르면 서버 일이 는다.
+    const askAccount = !local && loggedIn && !sessionStorage.getItem(CHECKED);
+    if ((!local && !askAccount) || (local && local.times > 0 && Date.now() - local.at < REFRESH_MS)) {
       show(local);
       return;
     }
-    // 코드를 받아 둔 사람만 서버에 묻는다 — 모든 결과 화면에서 부르면 서버 일이 는다.
+    if (askAccount) sessionStorage.setItem(CHECKED, "1");
     let alive = true;
     fetch(`/api/support?client=${clientId()}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
@@ -90,9 +101,9 @@ export function CocoTreat({ loud, place }: { loud: boolean; place: string }) {
     return () => {
       alive = false;
     };
-    // 결과 화면이 뜰 때 한 번
+    // 결과 화면이 뜰 때(로그인 여부를 안 뒤) 한 번
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loggedIn]);
 
   if (!open) return null;
 
