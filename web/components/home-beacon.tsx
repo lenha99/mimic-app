@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { track } from "@/lib/track";
+import { warmScorer } from "@/lib/warm";
 
 /**
  * 홈이 열리면 두 가지를 한다.
@@ -15,7 +16,7 @@ import { track } from "@/lib/track";
 export function HomeBeacon() {
   useEffect(() => {
     track("view_home");
-    const warm = () => void fetch("/api/warm", { method: "POST" }).catch(() => {});
+    const warm = () => warmScorer();
     const ric = (window as { requestIdleCallback?: (cb: () => void) => number })
       .requestIdleCallback;
     if (ric) ric(warm);

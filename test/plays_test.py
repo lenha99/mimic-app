@@ -64,3 +64,26 @@ def test_only_last_365_days(vol):
     put("2025-12-26", "old"); put("2026-12-24", "b")
     assert ma._rollup_plays(NOW) == {"siu": 2}
     assert ma._rollup_plays(NOW + 5 * 86400) == {"siu": 1}   # 1년이 지난 날은 빠진다
+
+
+def test_compacts_finished_days_and_keeps_every_event(vol):
+    tmp, put = vol
+    put("2026-12-01", "a"); put("2026-12-01", "b", kind="share"); put("2026-12-25", "c")
+    before = sorted(e["kind"] for e in ma._iter_events())
+    assert ma._rollup_plays(NOW) == {"siu": 2}
+    old = tmp / "events" / "2026-12-01"
+    assert [p.name for p in old.iterdir()] == ["_day.jsonl"]          # 낱개는 지우고 한 파일만
+    assert len(list((tmp / "events" / "2026-12-25").iterdir())) == 1   # 오늘은 그대로
+    assert sorted(e["kind"] for e in ma._iter_events()) == before      # 이벤트는 하나도 안 잃는다
+    put("2026-12-01", "late")                                         # 합친 뒤 늦게 온 것
+    ma._compact_day("2026-12-01"); ma._compact_day("2026-12-01")       # 두 번 돌려도 중복 없음
+    assert len((old / "_day.jsonl").read_text().splitlines()) == 3
+
+
+def test_named_files_skip_other_kinds(vol, monkeypatch):
+    tmp, put = vol
+    d = tmp / "events" / "2026-12-25"
+    d.mkdir(parents=True)
+    (d / "score-x.json").write_text(json.dumps({"kind": "score", "meme_id": "siu", "client": "a"}))
+    (d / "ear_view-y.json").write_text("not json")                    # 이름으로 걸러 열지도 않는다
+    assert list(ma._day_events(str(d), only_kind="score"))[0]["client"] == "a"

@@ -70,10 +70,9 @@ export async function scoreWithOriginal(refId: string, blob: Blob, movie = false
   }
 }
 
-/** 서버 채점 컨테이너를 미리 깨운다 */
-export function warmScorer() {
-  void fetch("/api/warm", { method: "POST" }).catch(() => {});
-}
+/** 서버 채점 컨테이너를 미리 깨운다 — 1분에 한 번만(lib/warm) */
+import { warmScorer } from "@/lib/warm";
+export { warmScorer };
 
 /**
  * 화면이 열리는 순간 깨우고, 화면에 머무는 동안 4분마다 한 번 더 — 콜드 스타트가 40초를 넘긴 적이 있다.

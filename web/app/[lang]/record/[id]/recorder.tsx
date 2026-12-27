@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { warmScorer } from "@/lib/warm";
 import { PrivacyTag } from "@/components/privacy-tag";
 import { QuickFeedback } from "@/components/quick-feedback";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -288,7 +289,7 @@ export default function Recorder({ meme, refUrl, beat, next, loggedIn, avatar: a
 
   /** 채점 서버 예열. 화면이 열리자마자 한 번 찌른다. */
   useEffect(() => {
-    void fetch("/api/warm", { method: "POST" }).catch(() => {});
+    warmScorer();
   }, []);
 
   // 퍼널: 이 화면에 들어왔다. 친구 점수(?s=)를 달고 왔으면 도전장을 받고 온 것이다 —

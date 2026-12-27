@@ -38,7 +38,7 @@ async function resolve(req: Request, id: string) {
   const service = createServiceClient();
   const { data: e } = await service
     .from("weekly_entries")
-    .select("id, challenge_id, user_id, owner, hidden, like_count")
+    .select("id, challenge_id, user_id, owner, hidden, like_count, featured_at")
     .eq("id", id)
     .maybeSingle();
   if (!e || e.hidden) return { error: Response.json({ error: t("없는 출전작이에요.", "Entry not found.") }, { status: 404 }) };
@@ -83,7 +83,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const { data: after } = await service.from("weekly_entries").select("like_count").eq("id", id).maybeSingle();
   // VOICE PASS: 받은 쪽은 단계(첫 ❤·3·10·30)를 넘으면 알림. 준 쪽은 화면에서 +3 XP.
   const [, given] = await Promise.all([result === "ok" ? afterLike(id, service) : null, givenBy(voters, service)]);
-  refreshVoicePages();
+  refreshVoicePages(id, Boolean(entry.featured_at));
   return Response.json({ liked: true, likes: after?.like_count ?? entry.like_count, given, xp: result === "ok" ? 3 : 0 });
 }
 
@@ -96,6 +96,6 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
   const { service, voters, entry } = r;
   await service.from("weekly_likes").delete().eq("entry_id", id).in("voter", voters);
   const { data: after } = await service.from("weekly_entries").select("like_count").eq("id", id).maybeSingle();
-  refreshVoicePages();
+  refreshVoicePages(id, Boolean(entry.featured_at));
   return Response.json({ liked: false, likes: after?.like_count ?? entry.like_count });
 }
