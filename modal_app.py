@@ -685,7 +685,8 @@ WEEKLY = ("weekly_view", "weekly_play", "weekly_like", "enter_open", "weekly_ent
           "install_help", "ear_name", "app_login_tap",
           # 12/27 — 코코 간식(후원) 카드
           "support_view", "support_tap", "support_close", "support_copy",
-          "support_code", "support_copy_code", "support_gift_view", "support_gift", "support_life")
+          "support_code", "support_copy_code", "support_gift_view", "support_gift", "support_life",
+          "support_amount", "support_sent", "support_preview", "support_equip")
 
 
 @app.function(image=slim_image, volumes={REF_DIR: volume})

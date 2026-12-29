@@ -203,7 +203,7 @@ export function RankList({ lines }: { lines: RankLine[] }) {
           <li key={`r${i}`} className={`${styles.rankRow} ${l.me ? styles.rankMe : ""}`}>
             <span className={styles.rankNo}>{l.rank <= 3 ? ["🥇", "🥈", "🥉"][l.rank - 1] : l.rank}</span>
             <span className={styles.rankName}>
-              {titleById(l.title)?.emoji ?? ""} {l.name}
+              {titleById(l.title)?.emoji ?? ""} {l.gold ? <b className={styles.rankGold}>{l.name}</b> : l.name}
               {l.fan && <span title={t("코코 후원자", "Coco supporter")}> 🍪</span>}
               {l.me && <em> {t("나", "me")}</em>}
             </span>

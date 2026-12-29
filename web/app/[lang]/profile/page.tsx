@@ -24,6 +24,7 @@ import { getLang } from "@/lib/i18n-server";
 import { tr } from "@/lib/i18n";
 import { memeText } from "@/lib/meme-i18n";
 import { LangSwitch } from "@/components/lang";
+import { CocoTreat } from "@/components/coco-treat";
 import { SupportCard } from "@/components/support-card";
 import { LoungeCard } from "@/components/lounge";
 import styles from "./profile.module.css";
@@ -151,6 +152,7 @@ export default async function ProfilePage() {
           )}
         </p>
       )}
+      <CocoTreat place="me" loud={false} giftOnly />
       <SupportCard />
       <ScreenTour id="profile" />
     </main>

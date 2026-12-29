@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Coco, type CocoMood } from "@/components/brand/coco";
+import type { CocoMood } from "@/components/brand/coco";
+import { FxBurst } from "@/components/gift/fx";
+import { MyCoco } from "@/components/gift/my-coco";
 import { useLang, useT } from "@/components/lang";
 import { useViewer } from "@/components/viewer";
 import { useToast } from "@/components/weekly/toast";
@@ -40,7 +42,7 @@ import { arrivedFromInapp, InstallBanner } from "@/components/install-banner";
 import { InappBar } from "@/components/inapp-bar";
 import { AppLoginCard } from "@/components/app-login-card";
 import { CocoTreat } from "@/components/coco-treat";
-import { cocoSkinColor, loadSupport, saveSupport } from "@/lib/support";
+import { answerFx, loadSupport, saveSupport, type FxKind } from "@/lib/support";
 import { detectInstallEnv } from "@/lib/install";
 import { StoryShare, readStory, returnHref, type StoryData } from "./story-share";
 import styles from "./ear.module.css";
@@ -82,6 +84,8 @@ export default function EarGame() {
   const [fb, setFb] = useState<Feedback | null>(null);
   const [pop, setPop] = useState<{ n: number; text: string } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  /** 후원 선물 "돈벼락·불꽃놀이" — 판을 시작할 때 읽어 둔다 */
+  const [fx, setFx] = useState<FxKind | null>(null);
   const [passedVs, setPassedVs] = useState(false);
   const [replays, setReplays] = useState(0);
   const [cdLeft, setCdLeft] = useState(CONTINUE_S); // 이어하기 남은 초
@@ -209,6 +213,7 @@ export default function EarGame() {
     runRef.current = r;
     setRun(r);
     setResult(null);
+    setFx(answerFx());
     setPassedVs(false);
     continued.current = false;
     popState.current = newPopState();
@@ -502,7 +507,9 @@ export default function EarGame() {
               }
             />
           )}
-          <Coco mood="sing" size={132} />
+          {/* 후원 선물이 왔거나 기다리는 중이면 첫 화면에서도 보인다 */}
+          <CocoTreat place="ear.intro" loud={false} giftOnly />
+          <MyCoco mood="sing" size={132} />
           <p className="eyebrow">{t("듣고 탭만 하면 돼요 · 마이크 X", "Just listen and tap · no mic")}</p>
           <h1 className={styles.title}>{t("음감 게임", "Ear Game")}</h1>
           <p className={styles.sub}>
@@ -630,7 +637,8 @@ export default function EarGame() {
 
       <section className={styles.stage}>
         <div className={styles.coco}>
-          <Coco mood={mood} size={96} />
+          <MyCoco mood={mood} size={96} />
+          {fx && pop && fb?.ok && <FxBurst key={`fx${pop.n}`} kind={fx} count={isFever ? 26 : 14} />}
           {pop && fb?.ok && (
             <b key={pop.n} className={styles.pop}>
               {pop.text}
@@ -756,11 +764,9 @@ function ContinueView({
   const urgent = left <= 3;
   const best = typeof window !== "undefined" ? loadStats().best : 0;
   const toBest = best > run.score ? best - run.score : 0;
-  const [skin, setSkin] = useState<string | undefined>(undefined);
   const [fanLives, setFanLives] = useState(0);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSkin(cocoSkinColor());
     setFanLives(loadSupport()?.lives ?? 0);
   }, []);
 
@@ -773,7 +779,7 @@ function ContinueView({
             ❤️ {t("목숨 하나 받았어요", "Got an extra life")}
           </p>
           <div className={styles.revivedCoco}>
-            <Coco mood="happy" size={120} headsetColor={skin} />
+            <MyCoco mood="happy" size={120} />
           </div>
           <p className={styles.contScore}>
             {t("지금", "Now")} <b>{run.score.toLocaleString()}</b>
@@ -795,7 +801,7 @@ function ContinueView({
         <p className={styles.contKicker}>💔 {t("목숨이 다 떨어졌어요", "Out of lives")}</p>
         <div className={styles.ring} style={{ "--p": `${(left / CONTINUE_S) * 100}%` } as React.CSSProperties}>
           <div className={styles.ringInner}>
-            <Coco mood="think" size={84} headsetColor={skin} />
+            <MyCoco mood="think" size={84} />
             <b key={sec} className={styles.ringNum}>
               {sharing ? "⏸" : sec}
             </b>
@@ -816,7 +822,7 @@ function ContinueView({
         </p>
         {fanLives > 0 && (
           <button type="button" className={styles.revive} onClick={onFanLife} disabled={sharing} autoFocus>
-            <span>🍪 {t("후원 목숨 쓰고 이어하기", "Use a bonus life")}</span>
+            <span>🍪 {t("목숨 쓰고 이어하기", "Use a bonus life")}</span>
             <small>❤️ +1 · {t(`${fanLives}개 남음 · 한 판에 한 번`, `${fanLives} left · once per run`)}</small>
           </button>
         )}
@@ -864,11 +870,6 @@ function ResultView({
   const newBest = run.score > before.best && before.plays > 0;
   const diff = before.last !== null ? run.score - before.last : null;
   const badge = effortBadge(before, after, lang);
-  const [skin, setSkin] = useState<string | undefined>(undefined);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSkin(cocoSkinColor());
-  }, []);
   const happy = newBest || Boolean(vs && run.score > vs.score) || Boolean(badge) || (diff !== null && diff > 0);
   const [shown, setShown] = useState(0);
   /** 이 화면에서 정한 랭킹 이름 — 인스타 안이면 그 이름으로 "앱에 저장" 안내 */
@@ -917,7 +918,7 @@ function ResultView({
   return (
     <main className={`shell ${styles.page}`}>
       <section className={styles.result}>
-        <Coco mood={newBest || (vs && run.score > vs.score) ? "wow" : "happy"} size={104} headsetColor={skin} />
+        <MyCoco mood={newBest || (vs && run.score > vs.score) ? "wow" : "happy"} size={104} />
         {newBest && <p className={styles.newBest}>🎉 {t("새 최고 기록!", "New best!")}</p>}
         <p className={styles.bigScore}>{shown.toLocaleString()}</p>
         <p className={styles.unit}>{t("점", "points")}</p>
