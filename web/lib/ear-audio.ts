@@ -180,3 +180,22 @@ export async function sfx(kind: "ok" | "bad" | "fever" | "life" | "over", combo 
     [67, 64, 60].forEach((m, i) => note(c, m, t + i * 0.16, 0.35, 0.14));
   }
 }
+
+/** 선물 상자 — 두드릴 때 한 음씩 오르고(tap), 열리면 등급만큼 풍성한 화음(basic < big < jackpot). */
+export async function giftSound(kind: "tap" | "basic" | "big" | "jackpot", step = 0): Promise<void> {
+  const c = await unlockAudio();
+  if (!c) return;
+  const t = c.currentTime + 0.01;
+  if (kind === "tap") {
+    note(c, 60 + PENTA[Math.min(PENTA.length - 1, step * 2)], t, 0.18, 0.14);
+    return;
+  }
+  const run = kind === "basic" ? [72, 76, 79] : kind === "big" ? [67, 72, 76, 79, 84] : [60, 64, 67, 72, 76, 79, 84, 88, 91];
+  const gap = kind === "jackpot" ? 0.055 : 0.06;
+  run.forEach((m, i) => note(c, m, t + i * gap, 0.35, 0.1));
+  if (kind !== "basic") {
+    const at = t + run.length * gap + 0.04;
+    const chord = kind === "big" ? [72, 76, 79] : [60, 67, 72, 76, 79, 84];
+    chord.forEach((m) => note(c, m, at, kind === "big" ? 0.8 : 1.6, 0.09));
+  }
+}

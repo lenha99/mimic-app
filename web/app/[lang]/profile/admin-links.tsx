@@ -25,7 +25,7 @@ export function AdminLinks({
         <span>
           <b>🍪 후원 확인</b>
           <small>
-            {support.waiting > 0 ? `코드 받은 사람 ${support.waiting}명 (7일)` : "새 코드 없음"} · 후원자 {support.fans}명 · 입금자명 코드로 승인
+            {support.waiting > 0 ? `코드 받은 사람 ${support.waiting}명 (7일)` : "새 코드 없음"} · 후원자 {support.fans}명 · 입금 맞으면 한 번에 선물 보내기
           </small>
         </span>
         <i aria-hidden="true">→</i>

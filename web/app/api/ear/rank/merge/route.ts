@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { mergeOwners } from "@/lib/ear-rank-server";
+import { claimGuest } from "@/lib/support-server";
 import { allow, clientIp, tooMany } from "@/lib/rate-limit";
 
 /**
@@ -21,5 +22,7 @@ export async function POST(req: Request) {
   } = await supabase.auth.getUser();
   const to = user ? `u:${user.id}` : `g:${client}`;
   const ok = await mergeOwners(`g:${from}`, to);
+  // 인스타 안에서 후원했으면 선물도 따라온다.
+  await claimGuest(`g:${from}`, to).catch(() => {});
   return Response.json({ ok }, { status: ok ? 200 : 503 });
 }

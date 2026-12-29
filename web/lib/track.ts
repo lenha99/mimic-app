@@ -156,6 +156,11 @@ export type TrackKind =
   | "support_gift_view"
   | "support_gift"
   | "support_life"
+  // 12/30 — 금액 고름(via=금액) · 보냈어요(via=금액) · 선물 미리 보기(via=선물) · 꾸미기 바꿈
+  | "support_amount"
+  | "support_sent"
+  | "support_preview"
+  | "support_equip"
   | "inapp_bar"
   | "inapp_open";
 

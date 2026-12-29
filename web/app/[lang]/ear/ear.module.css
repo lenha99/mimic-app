@@ -932,6 +932,24 @@
   white-space: nowrap;
 }
 
+/* 황금 코코를 가진 후원자 — 이름에 금빛이 흐른다 */
+.rankGold {
+  background: linear-gradient(100deg, #f0a900 20%, #fff7c2 45%, #ffd23f 60%, #f0a900 85%) 0 0 / 220% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: goldFlow 3s linear infinite;
+}
+
+@keyframes goldFlow {
+  from {
+    background-position: 110% 0;
+  }
+  to {
+    background-position: -110% 0;
+  }
+}
+
 .rankName em {
   font-style: normal;
   font-size: 11px;

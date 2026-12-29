@@ -1,0 +1,445 @@
+/* 후원 선물 — 터지는 효과(burst) · 상자 여는 화면(overlay) · 후원 카드 조각 */
+
+.burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.burst i {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  opacity: 0;
+  animation: fly 1s cubic-bezier(0.2, 0.7, 0.4, 1) both;
+}
+.coin {
+  left: -11px;
+  top: -11px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff7c2, #ffd23f 45%, #d99400);
+  border: 1.5px solid #b97700;
+  color: #8a5a00;
+  font-size: 12px;
+  font-weight: 900;
+}
+.spark {
+  left: -4px;
+  top: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 10px currentColor;
+}
+.heart {
+  left: -12px;
+  top: -12px;
+  font-size: 22px;
+}
+@keyframes fly {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.3);
+  }
+  45% {
+    opacity: 1;
+    transform: translate(var(--x), var(--y)) scale(1) rotate(200deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--x) * 1.2), calc(var(--y) + var(--fall))) scale(0.8) rotate(420deg);
+  }
+}
+
+/* --- 상자 여는 화면 --- */
+.overlay {
+  --glow: #ffffff;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  overflow: hidden auto;
+  color: #fff;
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--glow) 22%, #14141c), #0b0b10 62%);
+}
+.basic {
+  --glow: #ffffff;
+}
+.big {
+  --glow: #b57bff;
+}
+.jackpot {
+  --glow: #ffc93c;
+}
+.count {
+  position: absolute;
+  top: max(24px, env(safe-area-inset-top));
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  opacity: 0.8;
+}
+.boxBtn {
+  display: grid;
+  justify-items: center;
+  gap: 34px;
+  padding: 40px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+.boxBtn:focus-visible .tapText {
+  text-decoration: underline;
+}
+.tapText {
+  font-size: 18px;
+}
+.box {
+  position: relative;
+  display: block;
+  width: 150px;
+  height: 140px;
+}
+.body,
+.lid {
+  position: absolute;
+  background: linear-gradient(90deg, #e8553d 0 42%, #ffd23f 42% 58%, #e8553d 58%);
+  border-radius: 10px;
+}
+.body {
+  left: 9px;
+  right: 9px;
+  bottom: 0;
+  height: 96px;
+}
+.lid {
+  left: 0;
+  right: 0;
+  top: 8px;
+  height: 36px;
+  filter: brightness(1.12);
+  transform: translateY(calc(var(--leak) * -10px));
+}
+.lid::before {
+  content: "🎀";
+  position: absolute;
+  left: 50%;
+  top: -34px;
+  transform: translateX(-50%);
+  font-size: 40px;
+}
+.leak {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 34px;
+  height: 14px;
+  background: var(--glow);
+  opacity: var(--leak);
+  box-shadow: 0 0 calc(var(--leak) * 60px) calc(var(--leak) * 26px) var(--glow);
+}
+.idle {
+  animation: idle 1.6s ease-in-out infinite;
+}
+.hit {
+  animation: hit 0.32s ease-out;
+}
+.hush {
+  animation: hush 0.6s ease-in both;
+}
+@keyframes idle {
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes hit {
+  25% {
+    transform: rotate(-7deg) scale(1.08);
+  }
+  60% {
+    transform: rotate(6deg) scale(1.05);
+  }
+}
+@keyframes hush {
+  to {
+    transform: scale(0.86);
+    filter: brightness(1.7);
+  }
+}
+.reveal {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: min(100%, 360px);
+  text-align: center;
+  animation: revealIn 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.reveal > * {
+  position: relative;
+}
+.reveal p {
+  margin: 0;
+}
+@keyframes revealIn {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+.reveal .rays {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 900px;
+  height: 900px;
+  margin: -450px 0 0 -450px;
+  background: repeating-conic-gradient(rgba(255, 201, 60, 0.22) 0 12deg, transparent 12deg 24deg);
+  mask-image: radial-gradient(circle, #000 10%, transparent 62%);
+  animation: spin 14s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.reveal .burst {
+  position: absolute;
+  top: 40%;
+}
+.tier {
+  font-size: 32px;
+  font-weight: 900;
+  color: var(--glow);
+}
+.lives {
+  font-size: 58px;
+  font-weight: 900;
+}
+.lives b {
+  font-size: 84px;
+  letter-spacing: -2px;
+}
+.bigEmoji {
+  font-size: 120px;
+  line-height: 1.1;
+}
+.prizeName {
+  font-size: 26px;
+  font-weight: 900;
+}
+.prizeSub {
+  font-size: 14.5px;
+  opacity: 0.85;
+  word-break: keep-all;
+}
+.next {
+  margin-top: 14px;
+  min-height: 52px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 26px;
+  background: #ffc93c;
+  color: #1c1c24;
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.list {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  text-align: left;
+}
+.list li {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  font-weight: 800;
+}
+.list .row_basic {
+  opacity: 0.9;
+}
+.list .row_big {
+  box-shadow: inset 0 0 0 1.5px #b57bff;
+}
+.list .row_jackpot {
+  box-shadow: inset 0 0 0 2px #ffc93c;
+  background: rgba(255, 201, 60, 0.16);
+}
+
+/* --- 후원 카드 조각 --- */
+.prizes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.prize {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-height: 74px;
+  padding: 8px 4px;
+  border: 1px solid rgba(255, 201, 60, 0.45);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.18);
+  color: var(--white);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.prize span {
+  font-size: 26px;
+  line-height: 1.15;
+}
+.prizeOn {
+  border-color: var(--volt);
+  background: rgba(255, 201, 60, 0.18);
+}
+.amounts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.amount {
+  display: grid;
+  gap: 1px;
+  padding: 10px 4px;
+  border: 1.5px solid var(--rule);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--white);
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.amount small {
+  color: var(--ash);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.amountOn {
+  border-color: var(--volt);
+  background: rgba(255, 201, 60, 0.14);
+}
+.amountOn small {
+  color: var(--volt);
+}
+.odds {
+  font-size: 12.5px;
+  color: var(--ash);
+}
+.odds summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+.odds table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+}
+.odds td,
+.odds th {
+  padding: 5px 2px;
+  border-top: 1px solid var(--rule);
+  font-weight: 600;
+}
+.odds p {
+  margin: 6px 0 0;
+  word-break: keep-all;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ash);
+}
+.steps li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  word-break: keep-all;
+}
+.steps li + li::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  right: calc(50% + 18px);
+  width: calc(100% - 36px);
+  height: 2px;
+  background: var(--rule);
+}
+.steps span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--panel-hi);
+  font-size: 15px;
+}
+.steps .now {
+  color: var(--white);
+  font-weight: 800;
+}
+.steps .now span {
+  background: var(--volt);
+  animation: idle 1.4s ease-in-out infinite;
+}
+.items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.item {
+  padding: 7px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ash);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.itemOn {
+  border-color: var(--volt);
+  color: var(--volt);
+  background: rgba(255, 201, 60, 0.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .burst,
+  .reveal .rays {
+    display: none;
+  }
+  .idle,
+  .hit,
+  .hush,
+  .reveal,
+  .steps .now span {
+    animation: none;
+  }
+}

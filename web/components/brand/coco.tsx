@@ -24,6 +24,21 @@ export const COCO = {
   mouth: "#8C2F45",
 } as const;
 
+const GOLD: [string, string][] = [
+  ["0", "#FFF7C2"],
+  ["0.3", "#FFD23F"],
+  ["0.5", "#FFF3A6"],
+  ["0.7", "#F0A900"],
+  ["1", "#B97700"],
+];
+const RAINBOW: [string, string][] = [
+  ["0", "#FF6B8B"],
+  ["0.25", "#FFB03A"],
+  ["0.5", "#5FE08A"],
+  ["0.75", "#4FB4FF"],
+  ["1", "#B57BFF"],
+];
+
 export function Coco({
   mood = "idle",
   size = 120,
@@ -31,6 +46,7 @@ export function Coco({
   className,
   headset = true,
   headsetColor,
+  look,
 }: {
   mood?: CocoMood;
   size?: number;
@@ -38,11 +54,18 @@ export function Coco({
   headset?: boolean;
   /** 헤드셋 색 — 후원 선물(lib/support SKINS). 없으면 기본 검정 */
   headsetColor?: string;
+  /** 온몸 색 — 후원 선물(lib/support ITEMS). gold 는 금속 광택+반짝이, rainbow 는 색이 천천히 돈다 */
+  look?: "gold" | "rainbow";
   /** 스크린리더용. 없으면 장식. */
   label?: string;
   className?: string;
 }) {
-  const c = COCO;
+  // 훅(useId)을 쓰지 않는다 — 공유 카드 그림(next/og)도 이 그림을 그리는데 거기선 훅이 죽는다. 같은 look 끼리는 정의가 같아 id 가 겹쳐도 된다.
+  const gid = `coco-${look}`;
+  const paint = `url(#${gid})`;
+  const c = look
+    ? { ...COCO, crest: paint, head: paint, body: paint, wing: paint, wingTip: look === "gold" ? "#C98A00" : "#FFFFFF", belly: look === "gold" ? "#FFF1A8" : "#FFFFFF" }
+    : COCO;
   const crestUp = mood === "high" || mood === "wow";
   const open = mood === "sing" || mood === "high" || mood === "wow";
   const wingsUp = mood === "sing" || mood === "happy";
@@ -56,6 +79,19 @@ export function Coco({
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
+      {look && (
+        <defs>
+          <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="180" y2="190">
+            {(look === "gold" ? GOLD : RAINBOW).map(([at, color]) => (
+              <stop key={at} offset={at} stopColor={color} />
+            ))}
+            {look === "rainbow" && (
+              <animateTransform attributeName="gradientTransform" type="rotate" from="0 100 100" to="360 100 100" dur="5s" repeatCount="indefinite" />
+            )}
+          </linearGradient>
+        </defs>
+      )}
+
       {/* 꼬리·발 */}
       <path d="M86 168 L100 198 L114 168Z" fill={c.wing} />
       <ellipse cx="84" cy="182" rx="11" ry="6" fill={c.feet} />
@@ -153,6 +189,16 @@ export function Coco({
           <circle cx="178" cy="8" r="9" />
         </g>
       )}
+      {look === "gold" &&
+        [
+          [52, 60, "0s"],
+          [150, 66, "0.7s"],
+          [72, 158, "1.3s"],
+        ].map(([x, y, begin]) => (
+          <path key={begin} d="M0 -13 L3 -3 L13 0 L3 3 L0 13 L-3 3 L-13 0 L-3 -3Z" fill="#FFFFFF" opacity="0" transform={`translate(${x} ${y})`}>
+            <animate attributeName="opacity" values="0;1;0;0" dur="2s" begin={begin as string} repeatCount="indefinite" />
+          </path>
+        ))}
     </svg>
   );
 }

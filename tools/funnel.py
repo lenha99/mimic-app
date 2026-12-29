@@ -89,6 +89,7 @@ FUNNELS = [
         ("support_tap", "사 주기 누름", None),
         ("support_code", "후원 코드 받음", None),
         ("support_copy", "계좌 복사", None),
+        ("support_sent", "보냈어요 누름", None),
     ]),
     ("후원자 선물", [
         ("support_gift_view", "선물 상자 봄", None),
