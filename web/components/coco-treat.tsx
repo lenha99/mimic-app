@@ -8,22 +8,23 @@ import { MyCoco } from "@/components/gift/my-coco";
 import { GiftOpener } from "@/components/gift/opener";
 import { useLang, useT } from "@/components/lang";
 import { useViewer } from "@/components/viewer";
-import { ACCOUNT, BANK, HOLDER, SHOWN } from "@/components/support-card";
 import { clientId, mergeCarriedId } from "@/lib/client-id";
 import { enablePush, pushState, readPrefs, type PushState } from "@/lib/push-client";
 import {
   equip,
   giftLabel,
   isEquipped,
-  jackpotChance,
+  hasDraft,
   loadSent,
   loadSupport,
   markGiftSeen,
-  PLANS,
-  planFor,
+  MAX_AMOUNT,
+  MIN_AMOUNT,
+  oddsFor,
   saveSent,
   saveSupport,
   seenGifts,
+  setDraft,
   unopened,
   type OwnedId,
   type Sent,
@@ -35,16 +36,24 @@ import { track } from "@/lib/track";
  * 코코 간식 사 주기 — 결과 화면의 후원 카드(12/27, 12/30 잭팟 개편). 인스타 스토리 버튼 바로 위.
  * 결과 화면마다 띄우고, 기분 좋은 판(새 기록·친구 이김·지난 판보다 오름)엔 loud — 크게.
  *
- *  ask     잭팟 선물 셋을 눌러 미리 본다 → 사 주기
- *  account 금액 고르기(잭팟 확률이 같이 바뀜) → 후원 코드를 입금자명에 → 계좌 → "보냈어요"
- *  wait    보냄 → 코코가 확인 중 → 상자 도착, 어디까지 왔는지 + 도착 알림 켜기
+ *  ask     잭팟 선물 셋을 눌러 미리 본다 → 보내기
+ *  account 토스로 보내기 / 계좌 복사 → 보낸 금액 적고 "보냈어요". 금액 단계는 없다(100원 이상 마음대로).
+ *          입금자명 바꾸기는 안 시킨다 — 운영자가 시간·금액으로 맞춘다. 코드는 적고 싶은 사람만
+ *  wait    보냄 → 코코가 확인 중 → 상자 도착. 기다리는 중에도 또 보낼 수 있다(금액이 합쳐진다)
  *  gift    운영자가 /admin/support 에서 승인하면 상자 열기(GiftOpener)
- *  fan     받은 꾸미기 켜고 끄기 · 남은 목숨 · 또 사 주기
+ *  fan     받은 꾸미기 켜고 끄기 · 남은 목숨 · 또 보내기
  *
- * giftOnly: gift·wait 일 때만 보인다(음감 게임 첫 화면 · 나 탭 — 선물을 찾아 헤매지 않게).
+ * 어느 단계에서도 후원 버튼은 사라지지 않는다 — 닫으면 하루 동안 한 줄 버튼으로 줄어들 뿐이다.
+ * show="gift": 선물이 왔거나 기다리는 중(또는 계좌만 복사해 두고 돌아왔을 때)만 — 음감 게임 첫 화면 · 나 탭 위쪽
+ * show="give": 그 반대일 때만 — 나 탭 아래쪽(위쪽 카드와 겹치지 않게)
  * /ear?gift=demo 는 저장 없이 상자 여는 화면만 보여 준다(운영자 미리 보기).
- * 닫으면 하루 동안 안 띄운다. 코드 표(마이그레이션 42)가 없으면 계좌만 보여 준다.
  */
+/** 후원 계좌 */
+const BANK = "카카오뱅크";
+const ACCOUNT = "3333088303373";
+const HOLDER = "권규민";
+const SHOWN = "3333-08-8303373";
+
 const KEY = "mimic:support";
 const DAY = 86_400_000;
 /** 상태를 새로 받는 간격 — 보내고 기다리는 중이면 30초, 아니면 10분 */
@@ -85,15 +94,18 @@ const waitingFor = (s: SupportStatus | null): Sent | null => {
   return sent && sent.times === (s?.times ?? 0) && Date.now() - sent.at < WAIT_MAX_MS ? sent : null;
 };
 
-export function CocoTreat({ loud, place, giftOnly = false }: { loud: boolean; place: string; giftOnly?: boolean }) {
+export function CocoTreat({ loud, place, show: only }: { loud: boolean; place: string; show?: "gift" | "give" }) {
   const t = useT();
   const lang = useLang();
+  const giftOnly = only === "gift";
   const [open, setOpen] = useState(false);
+  const [small, setSmall] = useState(false);
   const [step, setStep] = useState<Step>("ask");
   const [status, setStatus] = useState<SupportStatus | null>(null);
   const [copied, setCopied] = useState<"" | "account" | "code">("");
   const [busy, setBusy] = useState(false);
-  const [amount, setAmount] = useState(PLANS[1].min);
+  const [typed, setTyped] = useState("");
+  const [failed, setFailed] = useState(false);
   const [preview, setPreview] = useState<{ gift: string; n: number } | null>(null);
   /** 여는 중인 상자들 */
   const [opening, setOpening] = useState<string[] | null>(null);
@@ -115,9 +127,10 @@ export function CocoTreat({ loud, place, giftOnly = false }: { loud: boolean; pl
     }
     const local = loadSupport();
     const show = (s: SupportStatus | null) => {
-      const next: Step = s && unopened(s, seenGifts()).length ? "gift" : waitingFor(s) ? "wait" : s && s.times > 0 ? "fan" : "ask";
-      if (giftOnly && next !== "gift" && next !== "wait") return;
-      if (next === "ask" && hiddenUntil() > Date.now()) return;
+      const next: Step = s && unopened(s, seenGifts()).length ? "gift" : hasDraft() ? "account" : waitingFor(s) ? "wait" : s && s.times > 0 ? "fan" : "ask";
+      const mine = next === "gift" || next === "wait" || next === "account";
+      if (only && mine !== giftOnly) return;
+      setSmall(next === "ask" && hiddenUntil() > Date.now());
       setStatus(s);
       setStep(next);
       setOpen(true);
@@ -162,13 +175,12 @@ export function CocoTreat({ loud, place, giftOnly = false }: { loud: boolean; pl
   if (!open) return null;
 
   const first = !status?.times;
+  const pending = waitingFor(status)?.amount ?? 0;
+  const amount = Number(typed) || 0;
+  const valid = amount >= MIN_AMOUNT && amount <= MAX_AMOUNT;
 
-  const getCode = async () => {
-    track("support_tap", { via });
-    setPreview(null);
-    setStep("account");
-    if (status?.code) return;
-    setBusy(true);
+  /** 후원 줄을 만들거나(처음) 지금 상태를 새로 받는다. 못 받으면 null. */
+  const fetchStatus = async (): Promise<SupportStatus | null> => {
     try {
       const r = await fetch("/api/support", {
         method: "POST",
@@ -176,44 +188,84 @@ export function CocoTreat({ loud, place, giftOnly = false }: { loud: boolean; pl
         body: JSON.stringify({ client: clientId() }),
       });
       const j = r.ok ? ((await r.json()) as { status: SupportStatus }) : null;
-      if (j?.status) {
-        saveSupport(j.status);
-        setStatus(j.status);
-        track("support_code", { via });
-      }
+      if (!j?.status) return null;
+      saveSupport(j.status);
+      setStatus(j.status);
+      return j.status;
     } catch {
-      // 코드 없이 계좌만 보여 준다.
-    } finally {
-      setBusy(false);
+      return null;
     }
+  };
+
+  const start = async () => {
+    track("support_tap", { via });
+    setPreview(null);
+    setSmall(false);
+    setTyped("");
+    setFailed(false);
+    setCopied("");
+    setStep("account");
+    const had = Boolean(status?.code);
+    const s = await fetchStatus();
+    if (s && !had) track("support_code", { via });
+    // 그 사이 선물이 와 있었으면 그것부터.
+    if (s && unopened(s, seenGifts()).length) setStep("gift");
   };
 
   const copy = async (what: "account" | "code") => {
     const text = what === "account" ? `${BANK} ${ACCOUNT} ${HOLDER}` : (status?.code ?? "");
     if (!text) return;
+    if (what === "account") setDraft(true);
     if (!(await copyText(text, t("길게 눌러 복사해 주세요", "Copy this")))) return;
     track(what === "account" ? "support_copy" : "support_copy_code", { via });
     setCopied(what);
   };
 
-  const sentIt = () => {
-    if (!status) return;
-    track("support_sent", { via: String(amount) });
-    saveSent({ amount, at: Date.now(), times: status.times });
-    setStep("wait");
-    // 운영자 폰에 알린다. 실패해도 입금 내역의 코드로 확인할 수 있으니 기다리는 화면은 그대로 둔다.
-    void fetch("/api/support", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ client: clientId(), action: "sent", amount }),
-      keepalive: true,
-    }).catch(() => {});
+  /** 토스 앱을 계좌가 채워진 채로 연다. 앱이 없어도 이어서 보낼 수 있게 계좌도 복사해 둔다. */
+  const openToss = () => {
+    setDraft(true);
+    track("support_copy", { via: `${via}.toss` });
+    void navigator.clipboard?.writeText(`${BANK} ${ACCOUNT} ${HOLDER}`).then(() => setCopied("account"), () => {});
+    const q = `send?bank=${encodeURIComponent(BANK)}&accountNo=${ACCOUNT}&origin=qr`;
+    location.href = /Android/i.test(navigator.userAgent) ? `intent://${q}#Intent;scheme=supertoss;package=viva.republica.toss;end` : `supertoss://${q}`;
+  };
+
+  /** 운영자는 이 기록으로 입금을 맞춘다 — 서버에 적힌 걸 확인한 뒤에만 "기다리는 중"으로 넘어간다. */
+  const sentIt = async () => {
+    if (!valid || busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const s = status ?? (await fetchStatus());
+      if (!s) throw new Error("no status");
+      const r = await fetch("/api/support", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ client: clientId(), action: "sent", amount, more: pending > 0 }),
+      });
+      if (!r.ok) throw new Error(String(r.status));
+      const j = (await r.json()) as { amount: number };
+      track("support_sent", { via: String(amount) });
+      saveSent({ amount: j.amount, at: Date.now(), times: s.times });
+      setDraft(false);
+      setStep("wait");
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const dismiss = () => {
     track("support_close", { via: `${via}.${step}` });
+    setDraft(false);
+    // 기다리던 사람·후원자는 원래 카드로, 나머지는 하루 동안 한 줄로 줄인다.
+    if (pending > 0) return setStep("wait");
+    if (giftOnly) return setOpen(false);
+    if (!first) return setStep("fan");
     hideFor(DAY);
-    setOpen(false);
+    setStep("ask");
+    setSmall(true);
   };
 
   const openGift = () => {
@@ -274,11 +326,9 @@ export function CocoTreat({ loud, place, giftOnly = false }: { loud: boolean; pl
           </li>
         </ol>
         <GiftAlert />
-        {!giftOnly && (
-          <button type="button" style={textBtn} onClick={() => setStep("account")}>
-            {t("계좌·코드 다시 보기", "Show the account and code again")}
-          </button>
-        )}
+        <button type="button" style={ghost} onClick={() => void start()}>
+          {t("🍪 또 보내기", "🍪 Send more")}
+        </button>
       </div>
     );
   }
@@ -297,10 +347,10 @@ export function CocoTreat({ loud, place, giftOnly = false }: { loud: boolean; pl
                 : t("코코가 계속 노래할 수 있어요, 고마워요!", "Coco keeps singing thanks to you!")}
             </small>
           </span>
-          <button type="button" style={ghost} onClick={() => void getCode()}>
-            {t("또 사 주기", "Treat again")}
-          </button>
         </div>
+        <button type="button" style={bigGo} onClick={() => void start()}>
+          {t("🍪 간식 또 주고 선물 받기", "🍪 Treat Coco again for a gift")}
+        </button>
         {status.skins.length > 0 && (
           <div className={styles.items}>
             {status.skins.map((id: OwnedId) => {
@@ -328,7 +378,15 @@ export function CocoTreat({ loud, place, giftOnly = false }: { loud: boolean; pl
   }
 
   /* 사 주기 → 금액 · 계좌 · 코드 ------------------------------------------------------ */
-  const plan = planFor(amount);
+  if (small && step === "ask") {
+    return (
+      <button type="button" style={ghost} onClick={() => setSmall(false)}>
+        {t("🍪 코코 간식 주고 선물 받기", "🍪 Treat Coco, get a gift")}
+      </button>
+    );
+  }
+  const odds = oddsFor(amount + pending, first);
+  const touch = /Android|iPhone|iPad/i.test(navigator.userAgent);
   const cocoSize = loud ? 64 : 50;
   return (
     <div style={loud || step === "account" ? { ...card, ...loudCard } : card}>
@@ -341,7 +399,7 @@ export function CocoTreat({ loud, place, giftOnly = false }: { loud: boolean; pl
           <b style={{ fontSize: loud ? 17 : 15 }}>
             {loud ? t("기록 올랐다! 코코한테 간식 하나? 🍪", "Nice run! Treat Coco? 🍪") : t("코코가 계속 노래할 수 있게 도와주세요 🍪", "Help Coco keep singing 🍪")}
           </b>
-          <small style={sub}>{t("100원 이상 후원하면 랜덤 선물! 🎁", "Support from 100 won — get a random gift! 🎁")}</small>
+          <small style={sub}>{t("100원부터 선물 🎁 많이 보낼수록 좋은 선물이 나올 확률이 올라가요", "A gift from 100 won 🎁 the more you send, the better your odds")}</small>
         </span>
         <button type="button" aria-label={t("닫기", "Close")} style={close} onClick={dismiss}>
           ×
@@ -362,66 +420,78 @@ export function CocoTreat({ loud, place, giftOnly = false }: { loud: boolean; pl
               );
             })}
           </div>
-          <button type="button" style={{ ...go, padding: "12px 14px", fontSize: 15 }} onClick={() => void getCode()}>
-            {t("간식 사 주고 상자 열기", "Treat Coco and open a box")}
+          <button type="button" style={bigGo} onClick={() => void start()}>
+            {t("간식 주고 선물 받기", "Treat Coco, get a gift")}
           </button>
+          <small style={{ ...sub, textAlign: "center" }}>{t("광고 없이 혼자 만들어요. 후원은 서버비에 보태요", "Made by one person with no ads. Your support helps pay for servers")}</small>
         </>
       )}
 
       {step === "account" && (
-        <div style={{ display: "grid", gap: 10 }}>
-          <div className={styles.amounts} role="group" aria-label={t("금액 고르기", "Choose an amount")}>
-            {PLANS.map((p) => (
-              <button
-                key={p.min}
-                type="button"
-                aria-pressed={amount === p.min}
-                className={`${styles.amount} ${amount === p.min ? styles.amountOn : ""}`}
-                onClick={() => {
-                  setAmount(p.min);
-                  track("support_amount", { via: String(p.min) });
-                }}
-              >
-                {t(`${p.min.toLocaleString()}원`, `₩${p.min.toLocaleString()}`)}
-                <small>{t(`상자 ${p.boxes}개`, `${p.boxes} box${p.boxes > 1 ? "es" : ""}`)}</small>
-                <small>{p.sure ? t("잭팟 확정", "Jackpot sure") : t(`잭팟 ${jackpotChance(p.min, first)}%`, `Jackpot ${jackpotChance(p.min, first)}%`)}</small>
-              </button>
-            ))}
-          </div>
-          <Odds first={first} />
-          {status?.code ? (
-            <>
-              <p style={howTo}>{t("① 입금자명을 이 코드로 바꿔 주세요", "① Use this code as the sender name")}</p>
-              <button type="button" style={codeBox} onClick={() => void copy("code")}>
-                <b style={{ fontSize: 20, letterSpacing: 1 }}>{status.code}</b>
-                <small style={copyTag}>{copied === "code" ? t("✓ 복사됨", "✓ Copied") : t("복사", "Copy")}</small>
-              </button>
-              <p style={howTo}>{t(`② 이 계좌로 ${amount.toLocaleString()}원을 보내 주세요`, `② Send ₩${amount.toLocaleString()} to this account`)}</p>
-            </>
-          ) : busy ? (
-            <p style={howTo}>{t("코드 만드는 중…", "Making your code…")}</p>
-          ) : null}
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10 }}>
+          <p style={howTo}>{t("① 보내고 싶은 만큼 보내 주세요 (100원 이상)", "① Send any amount you like (100 won or more)")}</p>
+          {touch && (
+            <button type="button" style={bigGo} onClick={openToss}>
+              {t("토스로 보내기", "Send with Toss")}
+            </button>
+          )}
           <button type="button" style={account} onClick={() => void copy("account")}>
             <span>
               {BANK} <b>{SHOWN}</b> {HOLDER}
             </span>
-            <small style={copyTag}>{copied === "account" ? t("✓ 복사됨", "✓ Copied") : t("복사", "Copy")}</small>
+            <small style={copyTag}>{copied === "account" ? t("완료", "Done") : t("복사", "Copy")}</small>
           </button>
-          {status?.code && (
-            <>
-              <p style={howTo}>{t(`③ 보낸 뒤 눌러 주세요. 24시간 안에 상자 ${plan.boxes}개가 와요 🎁`, `③ Tap after sending. ${plan.boxes} box${plan.boxes > 1 ? "es" : ""} within 24 hours 🎁`)}</p>
-              <button type="button" style={{ ...go, padding: "12px 14px", fontSize: 15 }} onClick={sentIt}>
-                {t("보냈어요", "I sent it")}
+          <form
+            style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8 }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sentIt();
+            }}
+          >
+            <label htmlFor={`support-amount-${place}`} style={howTo}>
+              {pending > 0 ? t("② 이번에 더 보낸 금액을 적어 주세요", "② Enter how much more you sent") : t("② 보낸 금액을 적어 주세요", "② Enter the amount you sent")}
+            </label>
+            <div style={{ display: "flex", gap: 8 }}>
+              <span className={styles.money}>
+                <input
+                  id={`support-amount-${place}`}
+                  value={typed && Number(typed).toLocaleString()}
+                  onChange={(e) => setTyped(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 7))}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="100"
+                />
+                {t("원", "won")}
+              </span>
+              <button type="submit" style={{ ...go, opacity: valid && !busy ? 1 : 0.45 }} disabled={!valid || busy}>
+                {busy ? "…" : t("보냈어요", "I sent it")}
               </button>
-            </>
+            </div>
+            <small style={sub} aria-live="polite">
+              {failed
+                ? t("⚠️ 전달이 안 됐어요. 다시 한 번 눌러 주세요", "⚠️ That didn't go through. Please tap again")
+                : amount > MAX_AMOUNT
+                  ? t("금액을 다시 확인해 주세요", "Please check the amount")
+                  : valid
+                    ? t(`🎰 잭팟 확률 ${odds.jackpot}% · 24시간 안에 선물 상자가 와요`, `🎰 ${odds.jackpot}% jackpot chance · your box arrives within 24 hours`)
+                    : typed
+                      ? t("100원부터 선물이 가요", "Gifts start at 100 won")
+                      : t("입금을 확인하면 24시간 안에 선물 상자가 와요 🎁", "Once we see the transfer, a gift box arrives within 24 hours 🎁")}
+            </small>
+          </form>
+          {status?.code && (
+            <button type="button" style={textBtn} onClick={() => void copy("code")}>
+              {copied === "code" ? t("✓ 복사됨", "✓ Copied") : t(`선택: 입금자명을 ${status.code} 로 적으면 더 정확해요`, `Optional: use ${status.code} as the sender name`)}
+            </button>
           )}
+          <Odds first={first} />
         </div>
       )}
     </div>
   );
 }
 
-/** 확률 — lib/support PLANS 숫자를 그대로. */
+/** 확률 — 서버가 굴리는 것과 같은 oddsFor 숫자. */
 function Odds({ first }: { first: boolean }) {
   const t = useT();
   return (
@@ -430,21 +500,21 @@ function Odds({ first }: { first: boolean }) {
       <table>
         <thead>
           <tr>
-            <th>{t("상자 하나", "Per box")}</th>
+            <th>{t("예를 들면", "For example")}</th>
             <th>{t("잭팟", "Jackpot")}</th>
             <th>{t("대박", "Big")}</th>
             <th>{t("기본", "Basic")}</th>
           </tr>
         </thead>
         <tbody>
-          {PLANS.map((p) => {
-            const j = first ? p.first : p.jackpot;
+          {[100, 300, 1000, 3000, 10000].map((won) => {
+            const o = oddsFor(won, first);
             return (
-              <tr key={p.min}>
-                <td>{t(`${p.min.toLocaleString()}원부터`, `From ₩${p.min.toLocaleString()}`)}</td>
-                <td>{j}%</td>
-                <td>{p.big}%</td>
-                <td>{100 - j - p.big}%</td>
+              <tr key={won}>
+                <td>{t(`${won.toLocaleString()}원`, `₩${won.toLocaleString()}`)}</td>
+                <td>{o.jackpot}%</td>
+                <td>{o.big}%</td>
+                <td>{o.basic}%</td>
               </tr>
             );
           })}
@@ -454,12 +524,10 @@ function Odds({ first }: { first: boolean }) {
       <p>{t("대박: 목숨 30개 · 무지개 코코 · 불꽃놀이", "Big: 30 lives · Rainbow Coco · Fireworks")}</p>
       <p>{t("기본: 목숨 10개 · 5개", "Basic: 10 or 5 lives")}</p>
       <p>
-        {first
-          ? t("첫 후원이라 잭팟 확률이 더 높아요. ", "Your first treat has better jackpot odds. ")
-          : ""}
+        {first ? t("첫 후원이라 잭팟 확률이 20%p 더 높아요. ", "Your first treat gets +20 points of jackpot chance. ") : ""}
         {t(
-          "같은 등급 안에서는 똑같은 확률이고, 이미 가진 코코·효과는 다시 안 나와요. 5,000원부터는 잭팟이 하나도 없으면 마지막 상자가 잭팟이 돼요. 하루에 여러 번 보내면 합친 금액으로 열려요.",
-          "Gifts in a tier are equally likely, and looks or effects you own won't repeat. From ₩5,000, if no box is a jackpot the last one becomes one. Several transfers in a day count as one total.",
+          "그 사이 금액도 보낸 만큼 확률이 올라가요. 후원 한 번에 선물 하나, 같은 등급 안에서는 똑같은 확률이고 이미 가진 코코·효과는 다시 안 나와요. 확인 전에 여러 번 보내면 합친 금액으로 선물 하나가 와요.",
+          "Amounts in between scale smoothly. One gift per treat; gifts in a tier are equally likely, and looks or effects you own won't repeat. Transfers sent before we confirm are added up into one gift.",
         )}
       </p>
     </details>
@@ -499,6 +567,7 @@ function GiftAlert() {
 const card: React.CSSProperties = {
   width: "100%",
   display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr)",
   gap: 10,
   padding: "10px 10px 10px 12px",
   borderRadius: 18,
@@ -515,7 +584,7 @@ const loudCard: React.CSSProperties = {
 const row: React.CSSProperties = { display: "flex", alignItems: "center", gap: 10 };
 const sub: React.CSSProperties = { fontSize: 12.5, color: "var(--ash)", wordBreak: "keep-all" };
 const howTo: React.CSSProperties = { margin: 0, fontSize: 13, color: "var(--white)", wordBreak: "keep-all" };
-const copyTag: React.CSSProperties = { color: "var(--volt)", fontWeight: 800 };
+const copyTag: React.CSSProperties = { flex: "none", color: "var(--volt)", fontWeight: 800 };
 const go: React.CSSProperties = {
   flex: "none",
   padding: "8px 14px",
@@ -527,6 +596,7 @@ const go: React.CSSProperties = {
   fontWeight: 800,
   cursor: "pointer",
 };
+const bigGo: React.CSSProperties = { ...go, padding: "12px 14px", fontSize: 15 };
 const ghost: React.CSSProperties = {
   ...go,
   background: "transparent",
@@ -559,5 +629,4 @@ const account: React.CSSProperties = {
   fontSize: 14,
   cursor: "pointer",
 };
-const codeBox: React.CSSProperties = { ...account, border: "1.5px solid var(--volt)", background: "rgba(255, 201, 60, 0.1)" };
 const textBtn: React.CSSProperties = { border: 0, background: "none", color: "var(--ash)", fontSize: 12.5, textDecoration: "underline", cursor: "pointer" };

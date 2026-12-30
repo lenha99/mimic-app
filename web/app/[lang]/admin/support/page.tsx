@@ -16,7 +16,7 @@ const when = (iso?: string | null) =>
 
 /**
  * 운영자 — 코코 후원 확인(12/27, 12/30 개편). 후원자가 "보냈어요"를 누르면 폰에 알림이 오고 맨 위에 뜬다.
- * 은행 앱에서 입금만 확인하고 "선물 보내기" 한 번이면 금액만큼 상자가 가고 그 사람 폰에도 알림이 간다.
+ * 은행 앱에서 입금만 확인하고 "선물 보내기" 한 번이면 선물 상자가 가고 그 사람 폰에도 알림이 간다.
  */
 export default async function AdminSupportPage() {
   if (!(await isAdmin())) {
@@ -41,7 +41,7 @@ export default async function AdminSupportPage() {
     <main className="shell">
       <BackHome />
       <h1 className={styles.title}>후원 확인</h1>
-      <p className={styles.sub}>은행 앱에서 입금자명(코드)과 금액이 맞으면 「선물 보내기」만 누르세요. 같은 날 여러 번 보냈으면 합친 금액을 넣어 주세요.</p>
+      <p className={styles.sub}>은행 앱에서 입금 시간과 금액이 맞으면 「선물 보내기」만 누르세요. 입금자명은 코드가 아닐 수 있어요. 확인 전에 여러 번 보냈으면 합친 금액으로 떠요.</p>
       {rows === null && <p className={styles.error}>supporters 표가 아직 없어요 — npx supabase db push (마이그레이션 42)</p>}
       <h2 className={styles.h2}>🔔 보냈대요 {todo.length}명</h2>
       {todo.length === 0 && <p className={styles.empty}>지금은 없어요</p>}
