@@ -1,7 +1,8 @@
 /**
  * 코코 후원(12/27, 12/30 잭팟 개편) — 브라우저·서버가 같이 쓰는 것. 서버 전용은 support-server.ts.
  *
- * 후원 코드를 입금자명에 적어 보내면 운영자가 금액을 골라 승인하고, 금액만큼 선물 상자가 간다.
+ * 100원 이상 보내고 보낸 금액을 알려 주면 운영자가 입금을 확인하고 승인한다. 후원 한 번에 선물 상자 하나,
+ * 많이 보낼수록 좋은 선물이 나올 확률이 오른다.
  *   잭팟  — 목숨 100개 · 황금 코코 · 돈벼락
  *   대박  — 목숨 30개 · 무지개 코코 · 불꽃놀이
  *   기본  — 목숨 10개 · 목숨 5개            (꽝은 없다)
@@ -36,27 +37,20 @@ const isSkin = (s: unknown): s is SkinId => typeof s === "string" && Object.hasO
 const isItem = (s: unknown): s is ItemId => typeof s === "string" && Object.hasOwn(ITEMS, s);
 export const isOwned = (s: unknown): s is OwnedId => isSkin(s) || isItem(s);
 
-/* --- 금액 → 상자 · 확률 ------------------------------------------------------ */
+/* --- 금액 → 확률 ----------------------------------------------------------- */
 
-/** 상자 하나의 확률(%). first = 첫 후원일 때의 잭팟. sure = 잭팟이 하나도 없으면 마지막 상자를 잭팟으로. */
-export type Plan = { min: number; boxes: number; jackpot: number; first: number; big: number; sure: boolean };
-export const PLANS: Plan[] = [
-  { min: 100, boxes: 1, jackpot: 10, first: 30, big: 30, sure: false },
-  { min: 1000, boxes: 3, jackpot: 20, first: 40, big: 40, sure: false },
-  { min: 5000, boxes: 5, jackpot: 40, first: 60, big: 40, sure: true },
-];
-export const MIN_AMOUNT = PLANS[0].min;
+export const MIN_AMOUNT = 100;
 export const MAX_AMOUNT = 1_000_000;
 
-export function planFor(amount: number): Plan {
-  return [...PLANS].reverse().find((p) => amount >= p.min) ?? PLANS[0];
-}
-
-/** 이 금액이면 잭팟이 하나라도 나올 확률(%). */
-export function jackpotChance(amount: number, first: boolean): number {
-  const p = planFor(amount);
-  if (p.sure) return 100;
-  return Math.round((1 - Math.pow(1 - (first ? p.first : p.jackpot) / 100, p.boxes)) * 100);
+/**
+ * 이 금액일 때 선물 확률(%). 금액 단계는 없다 — 100원부터 많이 보낼수록 매끄럽게 오른다.
+ * 잭팟: 100원 10% · 1,000원 50% · 10,000원 90% (첫 후원은 +20)
+ */
+export function oddsFor(amount: number, first: boolean): Record<Tier, number> {
+  const k = Math.log10(Math.max(amount, MIN_AMOUNT) / MIN_AMOUNT);
+  const jackpot = Math.min(100, Math.round(10 + 40 * k) + (first ? 20 : 0));
+  const big = Math.min(100 - jackpot, Math.round(30 + 10 * k));
+  return { jackpot, big, basic: 100 - jackpot - big };
 }
 
 const POOL: Record<Tier, string[]> = {
@@ -65,24 +59,13 @@ const POOL: Record<Tier, string[]> = {
   basic: ["lives:10", "lives:5"],
 };
 
-/** 상자들을 굴린다. 이미 가진 꾸미기는 빼고 같은 확률로. 좋은 게 마지막에 나오게 늘어놓는다. */
-export function rollGifts(amount: number, first: boolean, owned: string[], rnd: () => number): string[] {
-  const plan = planFor(amount);
-  const jackpot = first ? plan.first : plan.jackpot;
-  const tiers: Tier[] = Array.from({ length: plan.boxes }, () => {
-    const r = rnd() * 100;
-    return r < jackpot ? "jackpot" : r < jackpot + plan.big ? "big" : "basic";
-  });
-  if (plan.sure && !tiers.includes("jackpot")) tiers[tiers.length - 1] = "jackpot";
-  const have = new Set(owned);
-  const gifts = tiers.map((tier) => {
-    const pool = POOL[tier].filter((g) => !g.startsWith("item:") || !have.has(g.slice(5)));
-    const g = pool[Math.floor(rnd() * pool.length)];
-    if (g.startsWith("item:")) have.add(g.slice(5));
-    return g;
-  });
-  const order: Tier[] = ["basic", "big", "jackpot"];
-  return gifts.sort((a, b) => order.indexOf(giftTier(a)) - order.indexOf(giftTier(b)));
+/** 선물 하나를 굴린다. 이미 가진 꾸미기는 빼고 같은 등급 안에서는 같은 확률로. */
+export function rollGift(amount: number, first: boolean, owned: string[], rnd: () => number): string {
+  const odds = oddsFor(amount, first);
+  const r = rnd() * 100;
+  const tier: Tier = r < odds.jackpot ? "jackpot" : r < odds.jackpot + odds.big ? "big" : "basic";
+  const pool = POOL[tier].filter((g) => !g.startsWith("item:") || !owned.includes(g.slice(5)));
+  return pool[Math.floor(rnd() * pool.length)];
 }
 
 /* --- 선물 이름 --------------------------------------------------------------- */
@@ -190,6 +173,12 @@ export function loadSent(): Sent | null {
   }
 }
 export const saveSent = (s: Sent | null) => write(SENT, s ? JSON.stringify(s) : null);
+
+/** 계좌를 복사했거나 토스를 연 때 — 은행 앱에 다녀오는 사이 화면이 새로 열려도 이어서 "보냈어요"를 누르게. */
+const DRAFT = "mimic:support.draft";
+const DRAFT_MS = 3 * 3_600_000;
+export const hasDraft = () => Date.now() - Number(read(DRAFT) || 0) < DRAFT_MS;
+export const setDraft = (on: boolean) => write(DRAFT, on ? String(Date.now()) : null);
 
 const slotOf = (id: OwnedId) => (isItem(id) ? ITEMS[id].slot : "look");
 export function equip(id: OwnedId, on: boolean) {

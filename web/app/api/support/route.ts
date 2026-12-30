@@ -8,7 +8,7 @@ import { allow, clientIp, tooMany } from "@/lib/rate-limit";
  * GET  ?client=…                     — 내 후원 상태(코드·승인 횟수·선물·남은 후원 목숨). 없으면 { status: null }
  * POST { client }                    — 후원 코드 받기(없으면 새로)
  * POST { client, action: "life" }    — 후원 목숨 하나 쓰기 → { left } (없으면 409)
- * POST { client, action: "sent", amount } — "보냈어요" → 운영자 목록에 뜨고 폰에 알림
+ * POST { client, action: "sent", amount, more? } — "보냈어요" → 운영자 목록에 뜨고 폰에 알림. more 면 기다리던 금액에 더함
  * 표가 없으면(마이그레이션 42 전) 503 — 화면은 코드 없이 계좌만 보여 준다.
  */
 const CLIENT = /^[a-z0-9]{8,40}$/;
@@ -33,7 +33,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   if (!allow(`support:${clientIp(req)}`, 30, 3_600_000)) return tooMany("slow down");
-  const body = (await req.json().catch(() => ({}))) as { client?: unknown; action?: unknown; amount?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { client?: unknown; action?: unknown; amount?: unknown; more?: unknown };
   const client = typeof body.client === "string" && CLIENT.test(body.client) ? body.client : null;
   const all = await owners(client);
   if (!all.length) return Response.json({ error: "no owner" }, { status: 400 });
@@ -47,8 +47,8 @@ export async function POST(req: Request) {
   if (body.action === "sent") {
     const amount = Number(body.amount);
     if (!Number.isInteger(amount) || amount < MIN_AMOUNT || amount > MAX_AMOUNT) return Response.json({ error: "bad amount" }, { status: 400 });
-    const ok = await markSent(all, amount);
-    return Response.json({ ok }, { status: ok ? 200 : 404, headers: noStore });
+    const noted = await markSent(all, amount, body.more === true);
+    return Response.json({ amount: noted }, { status: noted === null ? 404 : 200, headers: noStore });
   }
 
   const status = await codeFor(all[0], all);

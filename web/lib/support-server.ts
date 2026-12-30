@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { createServiceClient } from "@/lib/supabase/service";
 import { once, ownerTarget, pushTo, quietHours, subsOf } from "@/lib/notify-server";
-import { addBatch, isOwned, rollGifts, type SupportStatus } from "@/lib/support";
+import { addBatch, isOwned, MAX_AMOUNT, rollGift, type SupportStatus } from "@/lib/support";
 
 /**
  * 코코 후원 — 서버 전용(12/27). 표: supporters (마이그레이션 42). 표가 없으면 전부 null/빈 값을 돌려
@@ -57,7 +57,7 @@ export async function codeFor(owner: string, owners: string[]): Promise<SupportS
 }
 
 /**
- * 운영자 승인 — 받은 금액만큼 상자를 굴려 넣고 후원자에게 알린다.
+ * 운영자 승인 — 받은 금액의 확률로 선물을 굴려 넣고 후원자에게 알린다.
  * expect = 운영자 화면이 보고 있던 승인 횟수. 그 사이 이미 승인됐으면(두 번 누름) 아무것도 안 준다.
  */
 export async function approve(
@@ -71,7 +71,7 @@ export async function approve(
   if (!data) return "missing";
   const r = data as Row;
   if (expect !== null && expect !== r.times) return "stale";
-  const gifts = rollGifts(amount, r.times === 0, r.skins, () => randomInt(1_000_000) / 1_000_000);
+  const gifts = [rollGift(amount, r.times === 0, r.skins, () => randomInt(1_000_000) / 1_000_000)];
   const of = (kind: string) => gifts.filter((g) => g.startsWith(`${kind}:`)).map((g) => g.slice(kind.length + 1));
   const next = {
     times: r.times + 1,
@@ -88,7 +88,7 @@ export async function approve(
   await once(`${PAID}${code}:${next.times}:${amount}`, service);
   const to = ownerTarget(r.owner, r.owner.startsWith("u:") ? r.owner.slice(2) : null);
   const subs = quietHours() ? [] : await subsOf(to, service).catch(() => []);
-  await pushTo(subs, { title: "🎁 코코 선물 상자가 도착했어요!", body: `상자 ${gifts.length}개가 기다리고 있어요. 지금 열어 보세요`, url: "/ear", tag: "support-gift" }, service).catch(() => {});
+  await pushTo(subs, { title: "🎁 코코 선물 상자가 도착했어요!", body: "뭐가 들었을까요? 지금 열어 보세요", url: "/ear", tag: "support-gift" }, service).catch(() => {});
   return { gifts, status: toStatus({ ...r, ...next }), pushed: subs.length > 0 };
 }
 
@@ -100,18 +100,26 @@ export async function approve(
 const SENT = "support:sent:";
 const PAID = "support:paid:";
 
-/** 후원자가 "보냈어요"를 눌렀다 — 적어 두고 운영자 폰에 알린다. */
-export async function markSent(owners: string[], amount: number): Promise<boolean> {
+/**
+ * 후원자가 "보냈어요"를 눌렀다 — 적어 두고 운영자 폰에 알린다. 적힌 금액을 돌려준다(줄이 없으면 null).
+ * more = 확인을 기다리는 중에 또 보냈다 → 아직 승인 안 된 금액에 더한다(운영자 목록엔 합친 금액 한 줄).
+ */
+export async function markSent(owners: string[], add: number, more: boolean): Promise<number | null> {
   const r = await rowFor(owners);
-  if (!r) return false;
+  if (!r) return null;
   const service = createServiceClient();
+  let amount = add;
+  if (more) {
+    const { data } = await service.from("notif_sent").select("key").like("key", `${SENT}${r.code}:${r.times}:%`);
+    amount = Math.min(MAX_AMOUNT, add + Math.max(0, ...(data ?? []).map((n) => Number(n.key.split(":").pop()) || 0)));
+  }
   // 같은 금액을 두 번 눌러도 한 번만 적히고 한 번만 울린다.
-  if (!(await once(`${SENT}${r.code}:${r.times}:${amount}`, service))) return true;
-  if (quietHours()) return true;
+  if (!(await once(`${SENT}${r.code}:${r.times}:${amount}`, service))) return amount;
+  if (quietHours()) return amount;
   const { data: admins } = await service.from("admins").select("user_id").limit(5);
   const subs = (await Promise.all((admins ?? []).map((a) => subsOf({ userId: a.user_id }, service)))).flat();
   await pushTo(subs, { title: `🍪 ${r.code} · ${amount.toLocaleString("ko-KR")}원 보냈대요`, body: "입금 확인하고 승인만 누르면 선물이 가요", url: "/admin/support", tag: `support-${r.code}` }, service).catch(() => {});
-  return true;
+  return amount;
 }
 
 /** 입금이 없던 "보냈어요" 치우기 */

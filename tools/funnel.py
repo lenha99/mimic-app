@@ -88,7 +88,7 @@ FUNNELS = [
         ("support_view", "카드 봄", None),
         ("support_tap", "사 주기 누름", None),
         ("support_code", "후원 코드 받음", None),
-        ("support_copy", "계좌 복사", None),
+        ("support_copy", "토스 열기·계좌 복사", None),
         ("support_sent", "보냈어요 누름", None),
     ]),
     ("후원자 선물", [

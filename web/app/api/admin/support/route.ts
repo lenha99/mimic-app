@@ -4,7 +4,7 @@ import { approve, clearSent } from "@/lib/support-server";
 
 /**
  * 운영자 — 후원 승인(입금 확인 뒤).
- * POST { code, amount, times? } — 금액만큼 선물 상자를 보낸다. times 는 화면이 보던 승인 횟수(두 번 누름 막기)
+ * POST { code, amount, times? } — 금액의 확률로 선물을 보낸다. times 는 화면이 보던 승인 횟수(두 번 누름 막기)
  * POST { code, action: "clear" } — 입금이 없던 "보냈어요" 치우기
  */
 export async function POST(req: Request) {

@@ -508,7 +508,7 @@ export default function EarGame() {
             />
           )}
           {/* 후원 선물이 왔거나 기다리는 중이면 첫 화면에서도 보인다 */}
-          <CocoTreat place="ear.intro" loud={false} giftOnly />
+          <CocoTreat place="ear.intro" loud={false} show="gift" />
           <MyCoco mood="sing" size={132} />
           <p className="eyebrow">{t("듣고 탭만 하면 돼요 · 마이크 X", "Just listen and tap · no mic")}</p>
           <h1 className={styles.title}>{t("음감 게임", "Ear Game")}</h1>

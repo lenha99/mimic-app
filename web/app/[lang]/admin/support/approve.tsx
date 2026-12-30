@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { giftLabel, PLANS } from "@/lib/support";
+import { giftLabel } from "@/lib/support";
 import styles from "../challenges/admin.module.css";
 
 async function post(body: object): Promise<{ ok: boolean; text: string }> {
@@ -20,15 +20,10 @@ async function post(body: object): Promise<{ ok: boolean; text: string }> {
   }
 }
 
-/** 받은 금액 — 자주 쓰는 금액은 한 번에, 아니면 직접. */
+/** 받은 금액 */
 function Amount({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <div className={styles.actions}>
-      {PLANS.map((p) => (
-        <button key={p.min} type="button" className={value === String(p.min) ? styles.approve : styles.neutral} onClick={() => onChange(String(p.min))}>
-          {p.min.toLocaleString()}원
-        </button>
-      ))}
       <input
         value={value}
         onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))}

@@ -10,7 +10,6 @@ import { GuestNickname } from "./guest-nickname";
 import { getT } from "@/lib/i18n-server";
 import { LangSwitch } from "@/components/lang";
 import { CocoTreat } from "@/components/coco-treat";
-import { SupportCard } from "@/components/support-card";
 import { LoungeCard } from "@/components/lounge";
 import styles from "./me.module.css";
 
@@ -86,8 +85,10 @@ export default async function MePage() {
       <p className={styles.lang}>
         <LangSwitch />
       </p>
-      <CocoTreat place="me" loud={false} giftOnly />
-      <SupportCard />
+      <CocoTreat place="me" loud={false} show="gift" />
+      <div style={{ marginTop: 20 }}>
+        <CocoTreat place="me.give" loud={false} show="give" />
+      </div>
       <ScreenTour id="me" />
     </main>
   );
