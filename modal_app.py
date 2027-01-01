@@ -29,9 +29,35 @@ score_image = (
 
 # 받아쓰기 전용 이미지 — 연습실 "대본대로 읽었나" (web/lib/script-match.ts 가 비교한다).
 #
-# Whisper small (int8, CPU). 한국어 낭독 10초를 2초 안팎에 받아쓰고, base 는 멀쩡히
-# 읽은 말을 틀린 말로 받아써서("나 못 참아" → "나뭇 차나") 대본 확인에 못 쓴다.
-# 모델은 이미지에 구워 넣는다 — 요청마다 내려받으면 첫 확인이 수십 초가 된다.
+# TinyASR (텔레그램, Apache-2.0, CPU). 2027-01-01 같은 음성 140개로 Whisper small 과 비교해
+# 바꿨다 — 맞게 읽은 말을 틀렸다고 하는 비율이 절반 아래다("스승님" → "선생님" 같은 것).
+# 공개된 지 얼마 안 된 라이브러리라 커밋과 모델 해시를 못박는다. 올릴 땐 둘을 같이 바꾼다.
+TINYASR_COMMIT = "82df8aaa266baacd80f54f80459028dd24e55b31"
+TINYASR_DIR = "/tinyasr"
+_TINYASR_RAW = f"https://raw.githubusercontent.com/dkaraush/tinyasr/{TINYASR_COMMIT}/models"
+_TINYASR_BUILD = " && ".join([
+    "set -e",
+    "curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal",
+    "git clone -q --filter=blob:none --no-checkout https://github.com/dkaraush/tinyasr /tmp/tinyasr",
+    "cd /tmp/tinyasr",
+    "git sparse-checkout set src include",   # models/ 는 75개 언어라 통째로 받으면 1GB 가 넘는다
+    f"git checkout -q {TINYASR_COMMIT}",
+    "$HOME/.cargo/bin/cargo rustc --release --lib --features c-api --crate-type cdylib",
+    f"mkdir -p {TINYASR_DIR}",
+    f"cp target/release/libtinyasr.so {TINYASR_DIR}/",
+    f"cd {TINYASR_DIR}",
+    f"curl -sSfL {_TINYASR_RAW}/ko.tzf.gz -o ko.tzf.gz",
+    f"curl -sSfL {_TINYASR_RAW}/silero_vad.onnx.gz -o silero_vad.onnx.gz",
+    "echo '90628502ceb88b0d06f7d47a0d01f2a2c5be7ff5df940050c8a58837396a24f0  ko.tzf.gz' | sha256sum -c",
+    "echo '4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13  silero_vad.onnx.gz' | sha256sum -c",
+    "gunzip ko.tzf.gz silero_vad.onnx.gz",
+    "rm -rf /tmp/tinyasr $HOME/.cargo $HOME/.rustup",
+])
+
+# 예비 — TinyASR 가 실패하면 Whisper small 이 이어받는다. TinyASR 에 문제가 있으면
+# STT_ENGINE 을 "whisper" 로 바꿔 배포하면 통째로 되돌아간다.
+# 모델은 둘 다 이미지에 구워 넣는다 — 요청마다 내려받으면 첫 확인이 수십 초가 된다.
+STT_ENGINE = "tinyasr"
 WHISPER_SIZE = "small"
 WHISPER_DIR = "/whisper"
 
@@ -43,9 +69,10 @@ def _download_whisper():
 
 transcribe_image = (
     modal.Image.debian_slim()
-    .apt_install("ffmpeg")
+    .apt_install("ffmpeg", "curl", "git", "gcc", "libc6-dev")
     .pip_install("faster-whisper==1.2.1", "fastapi[standard]")
     .run_function(_download_whisper)
+    .run_commands(_TINYASR_BUILD)
 )
 
 # 기준 음성 스트리밍 전용 경량 이미지 (librosa 없음 → 콜드 스타트 빠름)
@@ -242,6 +269,83 @@ def _whisper_model():
     return _whisper
 
 
+_tiny = None   # (라이브러리, 모델)
+
+
+def _tiny_model():
+    """libtinyasr.so 와 한국어 모델. C API 는 include/tinyasr.h."""
+    global _tiny
+    if _tiny is None:
+        from ctypes import CDLL, POINTER, c_char_p, c_float, c_size_t, c_uint32, c_void_p, create_string_buffer
+        lib = CDLL(f"{TINYASR_DIR}/libtinyasr.so")
+        for name, res, args in [
+            ("tinyasr_load_file", c_void_p, [c_char_p, c_char_p, c_char_p, c_size_t]),
+            ("tinyasr_set_threads", None, [c_void_p, c_uint32]),
+            ("tinyasr_file_new", c_void_p, [c_void_p, c_char_p, c_uint32, c_char_p, c_size_t]),
+            ("tinyasr_file_push", None, [c_void_p, POINTER(c_float), c_size_t]),
+            ("tinyasr_file_finish", None, [c_void_p]),
+            ("tinyasr_file_next", c_char_p, [c_void_p]),
+            ("tinyasr_file_free", None, [c_void_p]),
+        ]:
+            fn = getattr(lib, name)
+            fn.restype, fn.argtypes = res, args
+        err = create_string_buffer(512)
+        model = lib.tinyasr_load_file(f"{TINYASR_DIR}/ko.tzf".encode(),
+                                      f"{TINYASR_DIR}/silero_vad.onnx".encode(), err, len(err))
+        if not model:
+            raise RuntimeError(f"tinyasr load: {err.value.decode(errors='replace')}")
+        lib.tinyasr_set_threads(model, 2)   # transcribe 의 cpu 상한과 같게
+        _tiny = (lib, model)
+    return _tiny
+
+
+def _join_words(words) -> str:
+    """TinyASR 조각 → 문장. 한국어는 음절마다 조각이 나오고, join 이면 앞 글자에 붙는다."""
+    out = ""
+    for w in words:
+        out += ("" if w.get("join") or not out else " ") + w["text"]
+    return out.strip()
+
+
+def _stt_tinyasr(audio) -> str:
+    import json
+    from ctypes import POINTER, c_float, create_string_buffer
+    lib, model = _tiny_model()
+    err = create_string_buffer(512)
+    f = lib.tinyasr_file_new(model, b"ko", 0, err, len(err))
+    if not f:
+        raise RuntimeError(f"tinyasr file: {err.value.decode(errors='replace')}")
+    try:
+        lib.tinyasr_file_push(f, audio.ctypes.data_as(POINTER(c_float)), len(audio))
+        lib.tinyasr_file_finish(f)
+        words = []
+        while (piece := lib.tinyasr_file_next(f)) is not None:
+            words += json.loads(piece)
+    finally:
+        lib.tinyasr_file_free(f)
+    return _join_words(words)
+
+
+def _stt_whisper(audio) -> str:
+    """vad_filter: 무음 구간을 건너뛴다. Whisper 는 조용한 구간에 "시청해 주셔서
+    감사합니다" 같은 말을 지어내는데, 대본 확인에선 그게 "덧붙인 말"로 찍힌다.
+    condition_on_previous_text=False: 앞 문장을 보고 뒷문장을 '고쳐 쓰는' 걸 막는다."""
+    segments, _ = _whisper_model().transcribe(
+        audio, language="ko", beam_size=1, vad_filter=True,
+        condition_on_previous_text=False, without_timestamps=True)
+    return " ".join(seg.text.strip() for seg in segments).strip()
+
+
+def _stt(audio) -> tuple[str, str]:
+    """16k float32 → (글자, 실제로 쓴 엔진)."""
+    if STT_ENGINE == "tinyasr":
+        try:
+            return _stt_tinyasr(audio), "tinyasr"
+        except Exception as e:   # 새 엔진이 말썽이어도 대본 확인은 끊기지 않게
+            print(f"tinyasr 실패, whisper 로 넘어감: {e!r}")
+    return _stt_whisper(audio), "whisper"
+
+
 # 비용: 받아쓰기 자체는 10초 녹음에 2초 안팎인데, 그 뒤 다음 요청을 기다리며 노는
 # 시간이 훨씬 길다. Modal 은 "잡아 둔 자원과 실제 쓴 자원 중 큰 쪽"으로 받으므로,
 # 잡아 두는 몫(요청)은 작게 하고 일할 때만 상한(2코어)까지 쓰게 한다.
@@ -255,11 +359,8 @@ def _whisper_model():
 async def transcribe(request: Request, file: UploadFile, client: str = ""):
     """녹음 → 글자. 비교는 브라우저가 한다(대본은 서버가 모른다).
 
-    vad_filter: 무음 구간을 건너뛴다. Whisper 는 조용한 구간에 "시청해 주셔서
-    감사합니다" 같은 말을 지어내는데, 대본 확인에선 그게 "덧붙인 말"로 찍힌다.
-    condition_on_previous_text=False: 앞 문장을 보고 뒷문장을 '고쳐 쓰는' 걸 막는다.
-    대본을 initial_prompt 로 주지 않는 것도 같은 이유다 — 주면 틀리게 읽어도
-    대본대로 받아써서 확인이 무의미해진다.
+    대본을 힌트로 주지 않는다(Whisper initial_prompt, TinyASR set_context) — 주면 틀리게
+    읽어도 대본대로 받아써서 확인이 무의미해진다.
     """
     if not _from_proxy(request):
         return _PROXY_ONLY
@@ -272,23 +373,20 @@ async def transcribe(request: Request, file: UploadFile, client: str = ""):
         os.unlink(path)
         return {"error": "녹음이 너무 길어요"}
     try:
-        # _decode_upload 가 이미 16k mono wav 로 만들어 뒀다. 파일 경로를 넘기면
-        # faster-whisper 가 PyAV 로 다시 디코딩하는데, PyAV 최신판과 인자가 안 맞아
-        # 터진다 — 샘플을 직접 넘겨 그 경로를 아예 안 탄다.
+        # _decode_upload 가 이미 16k mono wav 로 만들어 뒀다. 샘플을 직접 넘긴다 —
+        # 파일 경로를 주면 faster-whisper 가 PyAV 로 다시 디코딩하다 인자가 안 맞아 터진다.
         import wave
         import numpy as np
         with wave.open(path, "rb") as w:
             pcm = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
         audio = pcm.astype(np.float32) / 32768.0
-        segments, info = _whisper_model().transcribe(
-            audio, language="ko", beam_size=1, vad_filter=True,
-            condition_on_previous_text=False, without_timestamps=True)
-        text = " ".join(seg.text.strip() for seg in segments).strip()
+        seconds = len(audio) / DECODE_SR
+        text, engine = _stt(audio)
     finally:
         os.unlink(path)
-    _log_event("transcribe", {"seconds": round(info.duration, 1),
+    _log_event("transcribe", {"seconds": round(seconds, 1), "engine": engine,
                               **({"client": client[:64]} if client else {})})
-    return {"text": text, "duration": round(info.duration, 2)}
+    return {"text": text, "duration": round(seconds, 2)}
 
 
 # ---- 녹음 압축 (갤러리·게시판 업로드) ----
