@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isLang, LANG_COOKIE, pickLang, type Lang } from "@/lib/i18n";
 
 /**
- * 모든 요청마다 Supabase 세션 쿠키를 갱신 (Next.js 16의 middleware → proxy 개명 반영).
+ * 로그인한 요청마다 Supabase 세션 쿠키를 갱신 (Next.js 16의 middleware → proxy 개명 반영).
  * 빠뜨리면 로그인 세션이 랜덤하게 끊긴다.
  *
  * 화면 요청은 언어도 여기서 정한다 — 주소는 그대로 두고 `/x` 를 `/ko/x` · `/en/x` 로
@@ -63,8 +63,24 @@ function isPage(path: string) {
   return !/\.[a-z0-9]+$/i.test(path);
 }
 
+/**
+ * 손님의 평범한 화면·API 요청은 여기 오지 않는다 — 캐시된 화면에도 매번 돌아 CPU 의 약 30% 를 썼다(1/1).
+ * 손님 언어는 next.config.ts 의 rewrites 가 코드 실행 없이 정한다(pickLang 과 같은 규칙).
+ * 남은 일: 로그인 세션 갱신(sb- 쿠키) · ?lang= · /ko·/en 주소를 쿠키로 굳히기.
+ * 값은 빌드 때 그대로 읽혀야 해서 변수로 빼면 안 된다.
+ */
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sw.js|offline.html|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    {
+      source:
+        "/((?!_next/static|_next/image|favicon.ico|sw.js|offline.html|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+      has: [{ type: "header", key: "cookie", value: "(.*)sb-(.*)" }],
+    },
+    {
+      source: "/((?!api/|auth/|_next/).*)",
+      has: [{ type: "query", key: "lang", value: "(ko|en)" }],
+    },
+    "/(ko|en)",
+    "/(ko|en)/:path*",
   ],
 };
