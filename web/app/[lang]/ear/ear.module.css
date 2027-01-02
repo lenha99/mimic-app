@@ -1204,3 +1204,45 @@
 .choices6 .choice {
   min-height: 72px;
 }
+
+/* 이번 판이 최고보다 낮을 때 — 내 최고 기록 한 줄 */
+.rankBest {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.rankBest small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ash);
+  font-size: 12px;
+  font-weight: 500;
+  word-break: keep-all;
+}
+
+/* 모든 사람 둘러보기 */
+.browseBar {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+}
+
+.browseBar button,
+.browseMore {
+  flex: 1;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid rgba(255, 201, 60, 0.5);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--white);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.browseBar button:disabled,
+.browseMore:disabled {
+  opacity: 0.5;
+}

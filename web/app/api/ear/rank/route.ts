@@ -27,7 +27,7 @@ export async function GET(req: Request) {
   const scope: RankScope = q.get("scope") === "all" ? "all" : "week";
   const client = CLIENT.test(q.get("client") ?? "") ? q.get("client") : null;
   const { all } = await owners(client);
-  const board = await boardFor(scope, all, q.get("others") === "1" && scope === "week");
+  const board = await boardFor(scope, all, { others: q.get("others") === "1" && scope === "week" });
   if (!board) return Response.json({ error: "not-ready" }, { status: 503, headers: noStore });
   return Response.json(board, { headers: noStore });
 }
@@ -45,10 +45,14 @@ export async function POST(req: Request) {
 
   const run = replayLog(Number(body.seed), body.log, EAR_DEFAULTS);
   if (!run) return Response.json({ error: "bad log" }, { status: 422 });
-  if (run.score <= 0) return Response.json({ score: 0 }, { headers: noStore });
+  // 0점은 표에 안 올리지만 몇 등인지는 알려 준다.
+  if (run.score <= 0) {
+    const week = await boardFor("week", all, { runScore: 0 });
+    return Response.json({ score: 0, week, all: null }, { headers: noStore });
+  }
 
   const ok = await submitRun(owner, { score: run.score, title: titleFor(run.finest).id, combo: run.bestCombo }, cleanName(body.name));
   if (!ok) return Response.json({ error: "not-ready" }, { status: 503 });
-  const [week, ever] = await Promise.all([boardFor("week", all), boardFor("all", all)]);
+  const [week, ever] = await Promise.all([boardFor("week", all, { runScore: run.score }), boardFor("all", all)]);
   return Response.json({ score: run.score, week, all: ever ? { rank: ever.me?.rank ?? null, total: ever.total } : null }, { headers: noStore });
 }

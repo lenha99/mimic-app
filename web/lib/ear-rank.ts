@@ -22,7 +22,14 @@ export type Board = {
   next: { rank: number; name: string; score: number } | null;
   /** 판 도중 실시간 순위용 — 나를 뺀 다른 사람들 [점수, 이름], 높은 순(이번 주만, 앞쪽 300명) */
   others?: [number, string][];
+  /** 방금 끝낸 판 점수면 몇 등인가(1/3). 내 최고보다 낮아 표에 안 올라가도 알려 준다. total 은 나를 포함한 수 */
+  run?: { score: number; rank: number; total: number };
 };
+
+/** 전체 랭킹 둘러보기 — 한 쪽 */
+export const LIST_PAGE = 50;
+export const LIST_MAX_PAGE = 400;
+export type RankPage = { total: number; page: number; rows: Omit<RankRow, "me">[] };
 
 /** 전부 보여 줄 최대 인원 — 넘으면 접는다. */
 export const SHOW_ALL_UP_TO = 10;

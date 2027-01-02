@@ -19,6 +19,8 @@ const F0_MIN = 70;
 const F0_MAX = 420;
 /** 이보다 긴 침묵을 "쉼"으로 센다. 단어 사이 틈(0.1~0.2초)은 쉼이 아니다. */
 const PAUSE_S = 0.3;
+/** 말소리 본체보다 이만큼 작으면 숨소리·잔향으로 본다(쉼 자리 찾기에서만) */
+const BREATH_DB = 24;
 /** 문장 경계로 볼 침묵. 끝 처짐은 문장마다 잰다. */
 const SENTENCE_GAP_S = 0.45;
 
@@ -45,6 +47,8 @@ export type Analysis = {
   bars: number[];
   /** 화면용 — 쉼 구간 [시작, 끝] (span 기준 0~1) */
   gaps: [number, number][];
+  /** 조용한 구간 [시작, 끝] — 처음 소리부터 잰 초. 쉼 자리 맞추기(lib/pause-align)용. 1/3 전 테이크엔 없다 */
+  rests?: [number, number][];
 };
 
 export async function analyzeBlob(blob: Blob, syllableCount: number | null): Promise<Analysis> {
@@ -154,6 +158,8 @@ export async function analyze(
   }
   if (last >= first) sentences.push([segStart, last]);
 
+  const rests = findRests(db, first, last, thr);
+
   // 5) 피치 (YIN) — 말소리 프레임에서만.
   const tauMin = Math.floor(sr / F0_MAX);
   const tauMax = Math.ceil(sr / F0_MIN);
@@ -257,7 +263,33 @@ export async function analyze(
     clipped: clipCount > rate * 0.01,
     bars,
     gaps,
+    rests,
   };
+}
+
+/** 단어 사이 틈보다 긴 조용한 구간. 들숨은 말소리보다 한참 작으니 쉼에 넣는다 — 숨을 크게 쉬면 쉼이 안 잡히던 문제. */
+function findRests(db: Float32Array, first: number, last: number, thr: number): [number, number][] {
+  if (last <= first) return [];
+  const loud: number[] = [];
+  for (let f = first; f <= last; f += 1) if (db[f] > thr) loud.push(db[f]);
+  loud.sort((a, b) => a - b);
+  const body = loud[Math.floor(loud.length * 0.6)] ?? thr;
+  const quiet = Math.max(thr, body - BREATH_DB);
+  const on = new Uint8Array(last - first + 1);
+  for (let i = 0; i < on.length; i += 1) on[i] = db[first + i] > quiet ? 1 : 0;
+  fillShort(on, 1, Math.round(0.1 / HOP_S)); // 쉼 한가운데 짧은 숨·침 소리
+  const out: [number, number][] = [];
+  for (let i = 0; i < on.length; ) {
+    if (on[i]) {
+      i += 1;
+      continue;
+    }
+    let j = i;
+    while (j < on.length && !on[j]) j += 1;
+    if (i > 0 && j < on.length && (j - i) * HOP_S >= 0.14) out.push([i * HOP_S, j * HOP_S]);
+    i = j;
+  }
+  return out;
 }
 
 /** 봉우리 수 — 세 프레임 평균으로 편 뒤, 양옆 골짜기 중 높은 쪽보다 4dB 넘게 솟고 0.1초 넘게 떨어진 것 */

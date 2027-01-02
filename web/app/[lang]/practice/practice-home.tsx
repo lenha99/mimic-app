@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { CocoTreat } from "@/components/coco-treat";
 import { PracticeStrip } from "@/components/weekly/practice-strip";
 import { listMine, type MyScript } from "@/lib/my-scripts";
 import { track } from "@/lib/track";
@@ -307,6 +308,10 @@ export default function PracticeHome({
           </span>
         </Link>
       )}
+
+      <div style={{ margin: "14px 0" }}>
+        <CocoTreat place="practice.home" loud={false} />
+      </div>
 
       <GoalChips scripts={scripts} onPick={pickGoal} />
 

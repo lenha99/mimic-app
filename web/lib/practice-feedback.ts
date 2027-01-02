@@ -1,5 +1,6 @@
 import type { Analysis } from "./voice-analysis";
 import { tr, type T } from "./i18n";
+import { alignPauses, REST_MIN_S, type PauseReport } from "./pause-align";
 import { PITCH_RANGE, type PitchBand, type Track } from "./practice";
 
 /**
@@ -31,6 +32,8 @@ export type Target = {
   pitchBand?: [number, number];
   /** 대본의 쉼 표시 개수 */
   marks?: number;
+  /** 대본 원문 — 어느 쉼 자리에서 쉬었는지 짚는다 */
+  text?: string;
 };
 
 const fmt = (v: number, d = 1) => v.toFixed(d);
@@ -44,6 +47,17 @@ const PACE_SLACK = 0.12; // 기준 속도 양쪽 12%
 const PITCH_SLACK_LO = 0.8; // 억양 폭 아래로 20%
 const PITCH_SLACK_HI = 1.25; // 위로 25%
 const END_FAIL_DB = -10; // 말끝이 이만큼 작아져야 "사라진다"
+
+/**
+ * 쉼 자리 진단. 대본보다 훨씬 빨리 끝난 테이크(중간까지만 읽음)는 자리를 잘못 짚으니 null — 개수만 말한다.
+ * 1/3 전 테이크엔 rests 가 없어 gaps(0.3초 넘는 쉼)로 대신한다.
+ */
+export function pausesOf(a: Analysis | null, t: Target): PauseReport | null {
+  if (!a || !t.text || !t.marks) return null;
+  if (t.pace && a.pace !== null && (a.pace > t.pace[1] * 1.7 || a.pace < t.pace[0] * 0.45)) return null;
+  const rests = a.rests ?? a.gaps.map(([s, e]): [number, number] => [s * a.span, e * a.span]);
+  return alignPauses(t.text, rests, a.span);
+}
 
 export function judge(a: Analysis, t: Target, L: T = tr("ko")): Check[] {
   const out: Check[] = [];
@@ -74,7 +88,48 @@ export function judge(a: Analysis, t: Target, L: T = tr("ko")): Check[] {
     });
   }
 
-  if (t.marks !== undefined && t.marks > 0) {
+  const report = pausesOf(a, t);
+  if (report) {
+    const n = report.marks.length;
+    const off = report.marks.filter((m) => m.status !== "hit");
+    const status: Status = report.hits < n * 0.6 ? "low" : report.extras.length >= Math.max(2, Math.ceil(n / 3)) ? "high" : "ok";
+    // 어디인지는 대본 위에도 표시된다. 글로는 두 곳까지만.
+    const where = off.slice(0, 2).map((m) => `‘${m.before} / ${m.next}’`).join(", ");
+    const cut = report.extras.slice(0, 2).map((m) => `‘${m.before}’`).join(", ");
+    const more = off.length - 2;
+    const longest = report.marks.reduce((x, m) => (m.seconds > x.seconds ? m : x));
+    const tips: string[] = [];
+    if (off.length)
+      tips.push(
+        L(
+          `${where}${more > 0 ? ` 외 ${more}곳` : ""}에서 안 쉬었거나 너무 짧았어요. ${REST_MIN_S}초 넘게, 숨 한 번 쉬어 보세요.`,
+          `No real pause at ${where}${more > 0 ? ` and ${more} more` : ""}. Stop for over ${REST_MIN_S}s, about one breath.`,
+        ),
+      );
+    if (report.extras.length) tips.push(L(`${cut} 뒤에서는 말이 끊겼어요. 다음 쉼까지 이어서 읽어 보세요.`, `You broke off after ${cut}. Carry on to the next mark.`));
+    if (!tips.length)
+      tips.push(
+        longest.seconds > 2
+          ? L(`쉼 자리는 다 맞았어요. ‘${longest.before}’ 뒤가 ${fmt(longest.seconds)}초로 기니 조금만 줄여 볼까요?`, `Every mark hit. The pause after ‘${longest.before}’ ran ${fmt(longest.seconds)}s. Trim it a little?`)
+          : L("쉼 표시마다 정확히 쉬었어요.", "You paused at every mark."),
+      );
+    out.push({
+      key: "pause",
+      label: L("쉼", "Pauses"),
+      value: L(`${n}곳 중 ${report.hits}곳`, `${report.hits} of ${n}`),
+      status,
+      tip: tips.join(" "),
+    });
+  } else if (t.text && t.marks) {
+    // 자리를 못 짚었으면 개수로 어림해 "좋음"이라고 하지 않는다 — 그게 애매하다던 말이다.
+    out.push({
+      key: "pause",
+      label: L("쉼", "Pauses"),
+      value: "—",
+      status: "na",
+      tip: L("대본을 처음부터 끝까지 읽으면 어느 쉼 자리에서 안 쉬었는지 짚어 드려요.", "Read the script from start to finish and I'll show which pause marks you missed."),
+    });
+  } else if (t.marks !== undefined && t.marks > 0) {
     const want = t.marks;
     const got = a.pauses;
     // 쉼 감지는 문장부호 없이 소리 크기로만 재서 흔들린다 — 표시의 1/3 도 안 쉬었거나 두 배 넘게 끊겼을 때만.

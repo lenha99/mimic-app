@@ -11,7 +11,9 @@ import { useLang, useT } from "@/components/lang";
 import { localError, type T } from "@/lib/i18n";
 import { memeText } from "@/lib/meme-i18n";
 import { fieldName, scriptTitle } from "@/lib/script-i18n";
-import { judge, passCount, warnings, type Check, type Target } from "@/lib/practice-feedback";
+import { CocoTreat } from "@/components/coco-treat";
+import { REST_MIN_S, type PauseReport } from "@/lib/pause-align";
+import { judge, passCount, pausesOf, warnings, type Check, type Target } from "@/lib/practice-feedback";
 import { matchScript, type MatchResult } from "@/lib/script-match";
 import { transcribe } from "@/lib/transcribe-client";
 import { deleteTake, listTakes, newTakeId, saveTake, updateTake, type Take } from "@/lib/take-store";
@@ -228,6 +230,7 @@ export default function Room({ item }: { item: RoomItem }) {
         pace: s.pace,
         pitch: s.pitch,
         marks: pauseMarks(s.text),
+        text: s.text,
       };
     }
     // 명대사 — 원본을 같은 자로 잰 값이 기준이다.
@@ -589,6 +592,8 @@ export default function Room({ item }: { item: RoomItem }) {
     [marked, text],
   );
   const showMatch = overlay ? markedMatch : null;
+  /** 대본 위 쉼 표시 — 펼친 테이크가 어디서 쉬었는지. 다음 테이크를 녹음하는 동안에도 남는다. */
+  const pauses = useMemo(() => pausesOf(open?.analysis ?? null, target), [open, target]);
   const before = open ? (takes.find((t) => t.at < open.at && t.analysis) ?? null) : null;
 
   const head =
@@ -760,10 +765,19 @@ export default function Room({ item }: { item: RoomItem }) {
             {marked !== open && <span className={styles.noteHint}>{L("표시를 보면서 다시 읽어 보세요", "Read again with these in mind")}</span>}
           </p>
         )}
-        <ScriptText text={text} marks={marks && item.kind === "script"} match={showMatch} />
+        <ScriptText text={text} marks={marks && item.kind === "script"} match={showMatch} pauses={marks ? pauses : null} />
         {item.kind === "script" && marks && (
           <p className={styles.legend}>
-            <span className={styles.pauseMark}>/</span> {L("쉼", "pause")} &nbsp; <u>{L("밑줄", "underline")}</u> {L("강조", "stress")}
+            <span className={styles.pauseMark}>/</span>{" "}
+            {L(`쉼 (${REST_MIN_S}초 넘게, 숨 한 번)`, `pause (over ${REST_MIN_S}s, one breath)`)} &nbsp; <u>{L("밑줄", "underline")}</u> {L("강조", "stress")}
+            {pauses && open && (
+              <>
+                <br />
+                {L(`테이크 #${order.get(open.id)}`, `Take #${order.get(open.id)}`)}: <span className={styles.restOk}>✓</span> {L("쉬었어요", "paused")} &nbsp;
+                <span className={styles.restMiss}>{L("쉼!", "pause!")}</span> {L("안 쉬었거나 짧았어요", "missed or too short")} &nbsp;
+                <span className={styles.restExtra}>⌇</span> {L("표시 없는 데서 끊겼어요", "broke off here")}
+              </>
+            )}
           </p>
         )}
         {marked?.transcript?.text && (
@@ -999,10 +1013,12 @@ function ScriptText({
   text,
   marks,
   match,
+  pauses,
 }: {
   text: string;
   marks: boolean;
   match: MatchResult | null;
+  pauses: PauseReport | null;
 }) {
   const L = useT();
   const paras = useMemo(() => parseScript(text), [text]);
@@ -1035,6 +1051,35 @@ function ScriptText({
         </ins>
       ));
 
+  /** 이 어절 뒤의 쉼 결과 — "/" 자리와 단락 끝에 붙는다 */
+  const restAt = (after: number) => {
+    const m = pauses?.marks.find((x) => x.after === after);
+    if (!m) return null;
+    return m.status === "hit" ? (
+      <span className={styles.restOk} title={L(`${m.seconds.toFixed(1)}초 쉼`, `${m.seconds.toFixed(1)}s`)}>
+        ✓
+      </span>
+    ) : (
+      <span className={styles.restMiss}>{m.status === "short" ? L("쉼 짧음", "short") : L("쉼!", "pause!")}</span>
+    );
+  };
+  const extraAt = (after: number) =>
+    pauses?.extras.some((x) => x.after === after) ? (
+      <span className={styles.restExtra} title={L("여기서 끊겼어요", "You broke off here")}>
+        ⌇
+      </span>
+    ) : null;
+  /** 이 단락의 j 번째 조각 앞에서 마지막 어절 번호 */
+  const lastIdx = (para: (typeof numbered)[number], j: number) => {
+    for (let k = j - 1; k >= 0; k -= 1) {
+      const p = para[k];
+      if (p.kind !== "text") continue;
+      const hit = p.parts.findLast((x) => x.idx >= 0);
+      if (hit) return hit.idx;
+    }
+    return -2;
+  };
+
   return (
     <div className={styles.script}>
       {match && addedAt(-1)}
@@ -1043,20 +1088,23 @@ function ScriptText({
           {para.map((p, j) => {
             if (p.kind === "pause") {
               return marks ? (
-                <span key={j} className={styles.pauseMark} aria-hidden="true">
-                  {" / "}
+                <span key={j}>
+                  <span className={styles.pauseMark} aria-hidden="true">
+                    {" /"}
+                  </span>
+                  {restAt(lastIdx(para, j))}{" "}
                 </span>
               ) : (
                 <span key={j}> </span>
               );
             }
             const strong = p.strong && marks;
-            if (!match) return strong ? <u key={j}>{p.text}</u> : <span key={j}>{p.text}</span>;
+            if (!match && !pauses?.extras.length) return strong ? <u key={j}>{p.text}</u> : <span key={j}>{p.text}</span>;
             return (
               <span key={j}>
                 {p.parts.map(({ part, idx }, k) => {
                   if (idx < 0) return <span key={k}>{part}</span>;
-                  const r = match.words[idx];
+                  const r = match?.words[idx];
                   const body = strong ? <u>{part}</u> : part;
                   // 틀린 말은 형광펜으로 — 다음 테이크에서 눈이 바로 가게. 들린 말은 작은 말풍선으로 위에.
                   const word =
@@ -1076,12 +1124,14 @@ function ScriptText({
                     <span key={k}>
                       {word}
                       {addedAt(idx)}
+                      {extraAt(idx)}
                     </span>
                   );
                 })}
               </span>
             );
           })}
+          {para[para.length - 1]?.kind === "text" && restAt(lastIdx(para, para.length))}
         </p>
       ))}
     </div>
@@ -1210,6 +1260,8 @@ function TakeReport({
         onShowScript={onShowScript}
       />
 
+      {/* 후원 — 심사표 바로 아래. 세부 지표 밑은 너무 멀어 아무도 안 본다. */}
+      <CocoTreat place="practice.result" loud={pass.total > 0 && pass.ok === pass.total} />
 
       {kind === "line" && take.score && (
         <dl className={styles.axes}>
@@ -1270,7 +1322,7 @@ function CheckRow({ c, prev }: { c: Check; prev?: Check }) {
             </small>
           )}
         </span>
-        <span className={st === "ok" ? styles.badgeOk : styles.badgeOff}>{L(...STATUS_WORD[c.key][st])}</span>
+        {c.status !== "na" && <span className={st === "ok" ? styles.badgeOk : styles.badgeOff}>{L(...STATUS_WORD[c.key][st])}</span>}
       </div>
       {c.scale && <Scale s={c.scale} />}
       <p className={styles.tip}>{c.tip}</p>
@@ -1297,7 +1349,7 @@ function Wave({ a }: { a: Analysis }) {
           <span key={i} style={{ height: `${Math.max(6, v * 100)}%` }} />
         ))}
       </div>
-      {a.gaps.map(([s, e], i) => (
+      {(a.rests ? a.rests.filter(([s, e]) => e - s >= REST_MIN_S).map(([s, e]) => [s / a.span, e / a.span]) : a.gaps).map(([s, e], i) => (
         <span
           key={i}
           className={styles.waveGap}

@@ -233,7 +233,6 @@ export default function EarGame() {
     if (tune) return;
     track("ear_end", { meme_id: `${r.score}.${r.correct}.${r.index}.${r.topLevel}.${r.bestCombo}`, via: title });
     // 랭킹판을 못 받았어도(인앱 브라우저 첫 요청 실패 등) 기록은 보낸다 — 실패하면 한 번 더.
-    if (r.score <= 0) return;
     setSubmitted("pending");
     const name = viewer?.nickname ?? loadRankName();
     void submitRun(r, name)
@@ -875,6 +874,8 @@ function ResultView({
   /** 이 화면에서 정한 랭킹 이름 — 인스타 안이면 그 이름으로 "앱에 저장" 안내 */
   const [savedName, setSavedName] = useState("");
   const weekMe = submitted && submitted !== "pending" ? (submitted.week?.me ?? null) : null;
+  /** 이번 판 점수의 순위 — 스토리 카드엔 이번 판 점수가 찍히니 순위도 그 점수 것이어야 한다 */
+  const weekRun = submitted && submitted !== "pending" && run.score > 0 ? (submitted.week?.run ?? null) : null;
   const rankName = weekMe && !weekMe.anon && !/^익명|^Anon/i.test(weekMe.name) ? weekMe.name : "";
   const story: StoryData = {
     score: run.score,
@@ -883,9 +884,9 @@ function ResultView({
     seed: run.seed,
     name: name || savedName || rankName,
     lang,
-    rank: weekMe?.rank,
-    total: weekMe && submitted && submitted !== "pending" ? submitted.week?.total : undefined,
-    pct: weekMe && submitted && submitted !== "pending" && submitted.week ? topPct(weekMe.rank, submitted.week.total) : null,
+    rank: weekRun?.rank,
+    total: weekRun?.total,
+    pct: weekRun ? topPct(weekRun.rank, weekRun.total) : null,
     fc: run.finest,
     ok: run.correct,
     n: run.index,

@@ -1,10 +1,13 @@
 import { createServiceClient } from "@/lib/supabase/service";
 import { currentWeek } from "@/lib/weekly";
 import { fanOwners } from "@/lib/support-server";
-import { autoName, mergeRows, pickLines, ranked, type Board, type RankRow, type RankScope } from "@/lib/ear-rank";
+import { autoName, mergeRows, LIST_PAGE, pickLines, ranked, type Board, type RankPage, type RankRow, type RankScope } from "@/lib/ear-rank";
 
-/** 한 번에 읽는 줄 수 — 이보다 많아지면 아래쪽은 등수만 센다(count). */
-const READ_MAX = 2000;
+/**
+ * 한 번에 읽는 줄 수 — 이보다 많아지면 아래쪽은 등수만 센다(count). Supabase 가 한 번에 1000줄까지만 준다:
+ * 2000 으로 적어 뒀더니 역대 2,092명이 "1,000명"으로 나오고 1000등 아래는 전부 1001등이었다(1/3).
+ */
+const READ_MAX = 1000;
 
 export const weekKey = () => currentWeek().id;
 
@@ -37,7 +40,7 @@ async function tableFor(week: string, service: ReturnType<typeof createServiceCl
 const byRank = (a: ScoreRow, b: ScoreRow) => b.score - a.score || (a.updated_at < b.updated_at ? -1 : a.updated_at > b.updated_at ? 1 : 0);
 
 /** 랭킹판. owners = 내 이름표들(로그인이면 u:계정 과 g:기기 둘 다 — 로그인 전 기록도 내 것). 표가 없으면 null. */
-export async function boardFor(scope: RankScope, owners: string[], withOthers = false): Promise<Board | null> {
+export async function boardFor(scope: RankScope, owners: string[], opts: { others?: boolean; runScore?: number } = {}): Promise<Board | null> {
   const service = createServiceClient();
   const week = scope === "week" ? weekKey() : "all";
   const [table, fresh, fans] = await Promise.all([
@@ -53,8 +56,12 @@ export async function boardFor(scope: RankScope, owners: string[], withOthers = 
   const myRows = (fresh.data ?? []) as ScoreRow[];
   const cachedMine = table.rows.filter((r) => mine.has(r.owner)).length;
   const data = [...table.rows.filter((r) => !mine.has(r.owner)), ...myRows].sort(byRank);
-  // 판 전체를 다 받아 뒀으면 센 그대로가 정확하다. 2000줄을 넘으면 대략(내 줄만 갈아 끼운 수).
-  const count = table.rows.length < READ_MAX ? data.length : table.count - cachedMine + myRows.length;
+  // 판 전체를 다 받아 뒀으면 센 그대로가 정확하다. 1000줄을 넘으면 DB 가 센 수(내가 아래쪽이면 이미 들어 있다).
+  const full = table.rows.length >= table.count;
+  const tail = table.rows.length ? table.rows[table.rows.length - 1].score : 0;
+  const myBest = Math.max(-1, ...myRows.map((r) => r.score));
+  const below = !full && myBest >= 0 && myBest < tail;
+  const count = full ? data.length : below ? table.count : table.count - cachedMine + myRows.length;
   // 같은 사람(로그인 전후 두 이름표)이 두 줄이면 높은 쪽만.
   let seenMe = false;
   const rows = data.filter((r) => {
@@ -64,20 +71,65 @@ export async function boardFor(scope: RankScope, owners: string[], withOthers = 
     return true;
   });
   const all: RankRow[] = ranked(rows.map((r) => ({ name: display(r.name, r.owner), score: r.score, title: r.title, me: mine.has(r.owner), anon: !r.name, ...(fans.has(r.owner) ? { fan: true, ...(fans.get(r.owner) ? { gold: true } : {}) } : {}) })));
-  const total = Math.max(count, all.length) - (data.length - rows.length);
+  let total = Math.max(count, all.length) - (data.length - rows.length);
   const me = all.find((r) => r.me) ?? null;
-  const above = me ? all.filter((r) => !r.me && r.score > me.score) : [];
+  /** 이 점수보다 높은 사람 수 — 받아 둔 줄 안이면 그걸로, 아래쪽이면 DB 에 센다. 내 줄은 뺀다. */
+  const higher = async (score: number): Promise<number> => {
+    if (full || score >= tail) return all.filter((r) => !r.me && r.score > score).length;
+    const { count: n } = await service.from("ear_scores").select("owner", { count: "exact", head: true }).eq("week", week).gt("score", score);
+    return Math.max(0, (n ?? table.count) - myRows.filter((r) => r.score > score).length);
+  };
+  if (me && below) {
+    me.rank = (await higher(me.score)) + 1;
+    // 방금 처음 올린 사람은 30초 캐시의 총인원에 아직 없다 — "1002등 / 1001명"이 안 되게.
+    total = Math.max(total, me.rank);
+  }
+  const above = me && !below ? all.filter((r) => !r.me && r.score > me.score) : [];
   const nextUp = above.length ? above[above.length - 1] : null;
   const board: Board = {
     scope,
     week,
     total,
-    lines: pickLines(all, total),
+    lines: me && below ? [...all.slice(0, 3), { gap: Math.max(1, me.rank - 4) }, me, ...(total > me.rank ? [{ gap: total - me.rank }] : [])] : pickLines(all, total),
     me: me ? { rank: me.rank, score: me.score, name: me.name, anon: me.anon } : null,
     next: nextUp ? { rank: nextUp.rank, name: nextUp.name, score: nextUp.score } : null,
   };
-  if (withOthers) board.others = all.filter((r) => !r.me).slice(0, 300).map((r) => [r.score, r.name]);
+  if (opts.runScore !== undefined) {
+    const rank = (await higher(opts.runScore)) + 1;
+    board.run = { score: opts.runScore, rank, total: Math.max(rank, me ? total : total + 1) };
+  }
+  if (opts.others) board.others = all.filter((r) => !r.me).slice(0, 300).map((r) => [r.score, r.name]);
   return board;
+}
+
+/** 둘러보기 한 쪽(50명). 누가 보든 같다 — 이름표(owner)는 내보내지 않는다. */
+export async function pageFor(week: string, page: number): Promise<RankPage | null> {
+  const service = createServiceClient();
+  const from = page * LIST_PAGE;
+  const [{ count, error: e1 }, { data, error }, fans] = await Promise.all([
+    service.from("ear_scores").select("owner", { count: "exact", head: true }).eq("week", week),
+    service
+      .from("ear_scores")
+      .select("owner, name, score, title")
+      .eq("week", week)
+      .order("score", { ascending: false })
+      .order("updated_at", { ascending: true })
+      .order("owner", { ascending: true })
+      .range(from, from + LIST_PAGE - 1),
+    fanOwners().catch(() => new Map<string, boolean>()),
+  ]);
+  if (e1 || error || !data) return null;
+  const total = count ?? data.length;
+  if (!data.length) return { total, page, rows: [] };
+  // 첫 줄 등수 = 그보다 높은 사람 수 + 1 (앞 쪽과 점수가 같으면 등수도 같게)
+  const { count: higher, error: e2 } = await service.from("ear_scores").select("owner", { count: "exact", head: true }).eq("week", week).gt("score", data[0].score);
+  if (e2) return null;
+  let rank = (higher ?? from) + 1;
+  const rows = data.map((r, i) => {
+    if (i > 0 && r.score !== data[i - 1].score) rank = from + i + 1;
+    return { rank, name: display(r.name, r.owner), score: r.score, title: r.title, ...(fans.has(r.owner) ? { fan: true, ...(fans.get(r.owner) ? { gold: true } : {}) } : {}) };
+  });
+  return { total, page, rows };
 }
 
 /** 한 판 올리기 — 그 주·역대 둘 다 "더 높을 때만". 표가 없으면 false. */

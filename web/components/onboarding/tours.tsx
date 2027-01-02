@@ -379,7 +379,7 @@ const sets = (t: T) => {
       body: t(
         <p>
           <b>🦜 코코한테 확인받기</b>를 누르면 빠뜨리거나 다르게 읽은 말을 대본 위에 형광펜으로 표시해요. 표시는 다음 테이크를
-          녹음할 때도 남아 있으니 보면서 고쳐 읽어 보세요(확인은 테이크당 한 번). 아래엔 목소리 타입과 속도·쉼·억양 폭·말끝 수치가 있어요.
+          녹음할 때도 남아 있으니 보면서 고쳐 읽어 보세요(확인은 테이크당 한 번). 쉼 표시(/) 옆 <b>✓</b>는 잘 쉰 곳, <b>쉼!</b>은 안 쉬었거나 짧았던 곳이에요.
         </p>,
         <p>
           Tap <b>🦜 Ask Coco to check</b> and skipped or misread words get highlighted on the script — and stay there while you record your next take.
