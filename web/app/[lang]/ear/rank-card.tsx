@@ -236,29 +236,33 @@ export function RankCard({
   const [named, setNamed] = useState<string | null>(null);
 
   if (submitted === "pending") return <section className={styles.rankCard}><p className={styles.rankWait}>🏆 {t("순위 계산 중…", "Ranking…")}</p></section>;
-  if (!submitted?.week?.me) return null;
+  if (!submitted?.week) return null;
   const week = submitted.week;
-  const me = week.me!;
-  const pct = topPct(me.rank, week.total);
-  const up = rankBefore !== null && me.rank < rankBefore ? rankBefore - me.rank : 0;
-  const debut = rankBefore === null && board?.me == null;
+  const me = week.me;
+  const now = week.run ?? (me ? { score: me.score, rank: me.rank, total: week.total } : null);
+  if (!now) return null;
+  const pct = topPct(now.rank, now.total);
+  /** 내 최고보다 낮은 판 — 표는 그대로지만 이 점수의 순위는 보여 준다(1/3) */
+  const lower = me !== null && run.score < me.score;
+  const up = me && !lower && rankBefore !== null && me.rank < rankBefore ? rankBefore - me.rank : 0;
+  const debut = me !== null && !lower && rankBefore === null && board?.me == null;
   /** 손님이 아직 이름이 없다 — 남들 판엔 안 보이니 맨 위에서 이름부터 */
-  const unnamed = Boolean(me.anon ?? isAnonName(me.name)) && !named;
+  const unnamed = me !== null && Boolean(me.anon ?? isAnonName(me.name)) && !named;
   return (
     <section className={styles.rankCard}>
       <div className={styles.rankHead}>
         <p>
-          {t("이번 주", "This week")} <b>{t(`${me.rank}등`, `#${me.rank}`)}</b>
-          <small> / {t(`${week.total}명`, `${week.total}`)}</small>
+          {lower || !me ? t("이번 판은", "This run") : t("이번 주", "This week")} <b>{t(`${now.rank.toLocaleString()}등`, `#${now.rank.toLocaleString()}`)}</b>
+          <small> / {t(`${now.total.toLocaleString()}명`, `${now.total.toLocaleString()}`)}</small>
         </p>
-        {pct !== null && <span className={styles.pct}>{t(`상위 ${pct}%`, `Top ${pct}%`)}</span>}
+        {pct !== null && pct <= 50 && <span className={styles.pct}>{t(`상위 ${pct}%`, `Top ${pct}%`)}</span>}
       </div>
-      {unnamed && (
+      {unnamed && me && (
         <NameEdit
           current={me.name}
           anon
           prompt
-          ask={t(`지금 ${me.rank}등! 닉네임을 정해 주세요`, `#${me.rank}! Pick a nickname`)}
+          ask={t(`${lower ? "내 최고" : "지금"} ${me.rank}등! 닉네임을 정해 주세요`, `#${me.rank}! Pick a nickname`)}
           onSaved={(n) => {
             setNamed(n || null);
             onName?.(n);
@@ -266,15 +270,21 @@ export function RankCard({
         />
       )}
       {(up > 0 || debut) && <p className={styles.rankUp}>{debut ? t("🎉 랭킹 첫 등록!", "🎉 You're on the board!") : t(`▲ ${up}계단 올라갔어요`, `▲ Up ${up}`)}</p>}
-      {run.score < me.score && <p className={styles.rankNote}>{t(`이번 주 내 최고 ${me.score.toLocaleString()}점 기준`, `Based on your best: ${me.score.toLocaleString()}`)}</p>}
-      {week.next && (
+      {lower && me && (
+        <p className={styles.rankBest}>
+          {t(`내 최고 기록 ${me.rank.toLocaleString()}등 · ${me.score.toLocaleString()}점`, `Your best: #${me.rank.toLocaleString()} · ${me.score.toLocaleString()}`)}
+          <small>{t(`${(me.score - run.score).toLocaleString()}점 더 내면 기록이 바뀌어요. 아래 표는 최고 기록 기준이에요`, `${(me.score - run.score).toLocaleString()} more to match it. The table below uses your best`)}</small>
+        </p>
+      )}
+      {!me && <p className={styles.rankNote}>{t("1점부터 랭킹 표에 올라가요", "Score 1 or more to join the table")}</p>}
+      {week.next && me && !lower && (
         <p className={styles.rankChase}>
           {t(`${week.next.rank}등 되려면 `, `${(week.next.score - me.score + 1).toLocaleString()} more for #${week.next.rank}`)}
           {lang === "ko" && <b>{(week.next.score - me.score + 1).toLocaleString()}점</b>}
         </p>
       )}
       <RankList lines={named ? week.lines.map((l) => (!isGap(l) && l.me ? { ...l, name: named } : l)) : week.lines} />
-      {!unnamed && <NameEdit
+      {!unnamed && me && <NameEdit
         current={named ?? me.name}
         onSaved={(n) => {
           setNamed(n || null);
@@ -283,7 +293,7 @@ export function RankCard({
       />}
       <div className={styles.rankFoot}>
         <Link href="/ear/rank" className={styles.linkBtn}>
-          {t("전체 랭킹 →", "Full ranking →")}
+          {t("모든 사람 랭킹 둘러보기 →", "Browse everyone →")}
         </Link>
       </div>
       {submitted.all?.rank && <p className={styles.rankNote}>{t(`역대 ${submitted.all.rank}등 / ${submitted.all.total}명`, `All-time #${submitted.all.rank} of ${submitted.all.total}`)}</p>}

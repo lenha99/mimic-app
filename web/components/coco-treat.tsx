@@ -33,7 +33,7 @@ import {
 import { track } from "@/lib/track";
 
 /**
- * 코코 간식 사 주기 — 결과 화면의 후원 카드(12/27, 12/30 잭팟 개편). 인스타 스토리 버튼 바로 위.
+ * 후원 카드(12/27, 12/30 잭팟 개편, 1/3 "서버 터질 거 같아요" 문구) — 음감 결과의 스토리 버튼 바로 위 · 연습실 결과와 첫 화면.
  * 결과 화면마다 띄우고, 기분 좋은 판(새 기록·친구 이김·지난 판보다 오름)엔 loud — 크게.
  *
  *  ask     잭팟 선물 셋을 눌러 미리 본다 → 보내기
@@ -349,7 +349,7 @@ export function CocoTreat({ loud, place, show: only }: { loud: boolean; place: s
           </span>
         </div>
         <button type="button" style={bigGo} onClick={() => void start()}>
-          {t("🍪 간식 또 주고 선물 받기", "🍪 Treat Coco again for a gift")}
+          {t("🙏 한 번 더 후원하고 상품 받기", "🙏 Chip in again for a prize")}
         </button>
         {status.skins.length > 0 && (
           <div className={styles.items}>
@@ -381,7 +381,7 @@ export function CocoTreat({ loud, place, show: only }: { loud: boolean; place: s
   if (small && step === "ask") {
     return (
       <button type="button" style={ghost} onClick={() => setSmall(false)}>
-        {t("🍪 코코 간식 주고 선물 받기", "🍪 Treat Coco, get a gift")}
+        {t("🙏 서버 살리기 · 후원하고 상품 받기", "🙏 Save the server, get a prize")}
       </button>
     );
   }
@@ -392,14 +392,14 @@ export function CocoTreat({ loud, place, show: only }: { loud: boolean; place: s
     <div style={loud || step === "account" ? { ...card, ...loudCard } : card}>
       <div style={row}>
         <span style={{ position: "relative", flex: "none", lineHeight: 0 }}>
-          {preview?.gift === "item:coco_gold" ? <Coco mood="wow" size={cocoSize} look="gold" /> : <MyCoco mood={loud || preview ? "wow" : "happy"} size={cocoSize} />}
+          {preview?.gift === "item:coco_gold" ? <Coco mood="wow" size={cocoSize} look="gold" /> : <MyCoco mood={loud || preview ? "wow" : "think"} size={cocoSize} />}
           {preview && preview.gift !== "item:coco_gold" && <FxBurst key={preview.n} kind={preview.gift === "item:fx_money" ? "money" : "hearts"} count={18} />}
         </span>
         <span style={{ display: "grid", gap: 2, flex: 1, minWidth: 0 }}>
-          <b style={{ fontSize: loud ? 17 : 15 }}>
-            {loud ? t("기록 올랐다! 코코한테 간식 하나? 🍪", "Nice run! Treat Coco? 🍪") : t("코코가 계속 노래할 수 있게 도와주세요 🍪", "Help Coco keep singing 🍪")}
+          <b style={{ fontSize: loud ? 17 : 15, wordBreak: "keep-all" }}>
+            {t("서버 터질 거 같아요 ㅜㅠ 제발 후원 좀 해주세요!", "Our server is about to burst 😭 Please chip in!")}
           </b>
-          <small style={sub}>{t("100원부터 선물 🎁 많이 보낼수록 좋은 선물이 나올 확률이 올라가요", "A gift from 100 won 🎁 the more you send, the better your odds")}</small>
+          <small style={sub}>{t("상품도 드릴게요 🎁 100원부터, 많이 보낼수록 좋은 상품이 나올 확률이 올라가요", "You get a prize 🎁 from 100 won. The more you send, the better your odds")}</small>
         </span>
         <button type="button" aria-label={t("닫기", "Close")} style={close} onClick={dismiss}>
           ×
@@ -421,8 +421,10 @@ export function CocoTreat({ loud, place, show: only }: { loud: boolean; place: s
             })}
           </div>
           <button type="button" style={bigGo} onClick={() => void start()}>
-            {t("간식 주고 선물 받기", "Treat Coco, get a gift")}
+            {t("후원하고 상품 받기 🎁", "Chip in, get a prize 🎁")}
           </button>
+          {/* 연습실만 쓰는 사람은 상품이 뭔지 모른다 — 보내기 전에 알린다 */}
+          {place.startsWith("practice") && <small style={{ ...sub, textAlign: "center" }}>{t("상품은 음감 게임 목숨과 코코 꾸미기 중 하나예요. 황금·무지개 코코는 연습실에도 나와요", "Prizes are Ear Game lives or Coco looks. Golden and Rainbow Coco show up here too")}</small>}
           <small style={{ ...sub, textAlign: "center" }}>{t("광고 없이 혼자 만들어요. 후원은 서버비에 보태요", "Made by one person with no ads. Your support helps pay for servers")}</small>
         </>
       )}

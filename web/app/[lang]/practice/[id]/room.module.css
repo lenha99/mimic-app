@@ -1094,3 +1094,36 @@
   line-height: 1.75;
   word-break: keep-all;
 }
+
+/* 쉼 자리 결과 — 대본의 "/" 옆과 단락 끝 */
+.restOk {
+  margin-left: 1px;
+  color: #16803c;
+  font-family: var(--sans);
+  font-size: 0.7em;
+  font-weight: 900;
+}
+
+.restMiss {
+  margin: 0 2px;
+  padding: 0.1em 0.45em;
+  border-radius: 999px;
+  background: #d9480f;
+  color: #fff;
+  font-family: var(--sans);
+  font-size: 0.58em;
+  font-weight: 800;
+  vertical-align: 0.15em;
+  white-space: nowrap;
+}
+
+.restExtra {
+  margin: 0 1px;
+  color: #6d28d9;
+  font-weight: 900;
+}
+
+.legend .restMiss,
+.legend .restOk {
+  font-size: 11px;
+}

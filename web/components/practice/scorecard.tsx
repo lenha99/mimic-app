@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Coco } from "@/components/brand/coco";
+import { MyCoco } from "@/components/gift/my-coco";
 import { useT } from "@/components/lang";
 import { voiceTypeOf } from "@/lib/scorecard";
 import { fixesOf, type MatchResult } from "@/lib/script-match";
@@ -44,7 +44,7 @@ export function Scorecard({
   return (
     <section className={styles.card} aria-label={L("코코의 심사표", "Coco's scorecard")}>
       <header className={styles.head}>
-        <Coco mood={mood} size={46} />
+        <MyCoco mood={mood} size={46} />
         <div className={styles.headText}>
           <p className={styles.kicker}>{L("코코의 심사표", "Coco's scorecard")}</p>
           <p className={styles.title}>

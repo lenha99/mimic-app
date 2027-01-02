@@ -143,6 +143,7 @@ export type TrackKind =
   // 12/20 — 크롬이 설치 창을 아직 안 줘서 "⋮ → 앱 설치"를 펼침(via=자리.환경) · 랭킹 이름 정함
   | "install_help"
   | "ear_name"
+  | "ear_rank_browse"
   // 설치한 앱의 "로그인하고 기록 지키기"
   | "app_login_tap"
   // 12/27 — 코코 간식(후원) 카드: 보임 · 사 주기 누름 · 닫음 (via=자리)
