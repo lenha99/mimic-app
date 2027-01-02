@@ -23,7 +23,7 @@ const DRILL_MAX_MS = 20_000;
 type Clip = { blob: Blob; start: number; end: number };
 
 /** 녹음의 한 부분만 이어서 튼다. webm 녹음은 길이 정보가 없어 <audio> 로는 중간부터 못 틀어서 풀어서 튼다. */
-function useClips() {
+function useClips(busy: boolean) {
   const ctx = useRef<AudioContext | null>(null);
   const cache = useRef(new Map<Blob, Promise<{ data: Float32Array; rate: number }>>());
   const live = useRef<AudioBufferSourceNode[]>([]);
@@ -49,6 +49,21 @@ function useClips() {
     },
     [],
   );
+
+  // 본 녹음이 시작되면 틀던 구절을 바로 끊는다 — 스피커 소리가 새 녹음에 섞이지 않게.
+  useEffect(() => {
+    if (!busy) return;
+    turn.current += 1;
+    live.current.forEach((s) => {
+      s.onended = null;
+      try {
+        s.stop();
+      } catch {}
+    });
+    live.current = [];
+    const id = window.setTimeout(() => setNow(null), 0);
+    return () => window.clearTimeout(id);
+  }, [busy]);
 
   const play = async (id: string, clips: Clip[]) => {
     const same = now === id;
@@ -97,7 +112,7 @@ export function Coach({ take, first, target, busy }: { take: Take; first: Take |
   const t = useT();
   const c = useMemo(() => coach(take.analysis, target), [take.analysis, target]);
   const was = useMemo(() => (first ? coach(first.analysis, target) : null), [first, target]);
-  const clips = useClips();
+  const clips = useClips(busy);
   const [picked, setPicked] = useState<number | null>(null);
   if (!c) return null;
 
