@@ -71,7 +71,7 @@ export async function boardFor(scope: RankScope, owners: string[], opts: { other
     return true;
   });
   const all: RankRow[] = ranked(rows.map((r) => ({ name: display(r.name, r.owner), score: r.score, title: r.title, me: mine.has(r.owner), anon: !r.name, ...(fans.has(r.owner) ? { fan: true, ...(fans.get(r.owner) ? { gold: true } : {}) } : {}) })));
-  const total = Math.max(count, all.length) - (data.length - rows.length);
+  let total = Math.max(count, all.length) - (data.length - rows.length);
   const me = all.find((r) => r.me) ?? null;
   /** 이 점수보다 높은 사람 수 — 받아 둔 줄 안이면 그걸로, 아래쪽이면 DB 에 센다. 내 줄은 뺀다. */
   const higher = async (score: number): Promise<number> => {
@@ -79,7 +79,11 @@ export async function boardFor(scope: RankScope, owners: string[], opts: { other
     const { count: n } = await service.from("ear_scores").select("owner", { count: "exact", head: true }).eq("week", week).gt("score", score);
     return Math.max(0, (n ?? table.count) - myRows.filter((r) => r.score > score).length);
   };
-  if (me && below) me.rank = (await higher(me.score)) + 1;
+  if (me && below) {
+    me.rank = (await higher(me.score)) + 1;
+    // 방금 처음 올린 사람은 30초 캐시의 총인원에 아직 없다 — "1002등 / 1001명"이 안 되게.
+    total = Math.max(total, me.rank);
+  }
   const above = me && !below ? all.filter((r) => !r.me && r.score > me.score) : [];
   const nextUp = above.length ? above[above.length - 1] : null;
   const board: Board = {
@@ -90,7 +94,10 @@ export async function boardFor(scope: RankScope, owners: string[], opts: { other
     me: me ? { rank: me.rank, score: me.score, name: me.name, anon: me.anon } : null,
     next: nextUp ? { rank: nextUp.rank, name: nextUp.name, score: nextUp.score } : null,
   };
-  if (opts.runScore !== undefined) board.run = { score: opts.runScore, rank: (await higher(opts.runScore)) + 1, total: me ? total : total + 1 };
+  if (opts.runScore !== undefined) {
+    const rank = (await higher(opts.runScore)) + 1;
+    board.run = { score: opts.runScore, rank, total: Math.max(rank, me ? total : total + 1) };
+  }
   if (opts.others) board.others = all.filter((r) => !r.me).slice(0, 300).map((r) => [r.score, r.name]);
   return board;
 }

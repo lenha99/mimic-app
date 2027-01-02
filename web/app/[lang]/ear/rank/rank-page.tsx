@@ -87,16 +87,22 @@ function Browse({ board }: { board: Board }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const me = board.me;
-  const load = async (page: number, how: "reset" | "up" | "down") => {
+  const isMe = (r: Page["rows"][number]) => me !== null && r.rank === me.rank && r.name === me.name;
+  const load = async (page: number, how: "reset" | "up" | "down", findMe = false) => {
     if (busy) return;
     setBusy(true);
     setFailed(false);
     try {
-      const r = await fetch(`/api/ear/rank/list?board=${board.week}&page=${page}`, { credentials: "omit" });
-      if (!r.ok) throw new Error(String(r.status));
-      const got = (await r.json()) as Page;
+      const get = async (p: number) => {
+        const r = await fetch(`/api/ear/rank/list?board=${board.week}&page=${p}`, { credentials: "omit" });
+        if (!r.ok) throw new Error(String(r.status));
+        return (await r.json()) as Page;
+      };
+      let got = await get(page);
+      // 동점자가 쪽 경계를 넘으면 내 줄은 등수로 짐작한 쪽보다 뒤에 있다 — 같은 등수가 이어지는 동안만 넘긴다.
+      for (let i = 0; findMe && me && i < 4 && !got.rows.some(isMe) && got.rows.at(-1)?.rank === me.rank; i += 1) got = await get(got.page + 1);
       setPages((cur) => (how === "reset" ? [got] : how === "up" ? [got, ...cur] : [...cur, got]));
-      if (how === "reset") track("ear_rank_browse", { via: `${board.scope}.${page === 0 ? "top" : "me"}` });
+      if (how === "reset") track("ear_rank_browse", { via: `${board.scope}.${findMe ? "me" : "top"}` });
     } catch {
       setFailed(true);
     } finally {
@@ -114,7 +120,7 @@ function Browse({ board }: { board: Board }) {
         {pages.length ? t("⏫ 1등부터", "⏫ From #1") : t("👀 1등부터 모두 보기", "👀 Browse from #1")}
       </button>
       {me && (
-        <button type="button" disabled={busy} onClick={() => void load(Math.floor((me.rank - 1) / LIST_PAGE), "reset")}>
+        <button type="button" disabled={busy} onClick={() => void load(Math.floor((me.rank - 1) / LIST_PAGE), "reset", true)}>
           {t("📍 내 자리부터", "📍 Jump to me")}
         </button>
       )}
@@ -131,7 +137,7 @@ function Browse({ board }: { board: Board }) {
   const first = pages[0].page;
   const last = pages[pages.length - 1];
   const more = (last.page + 1) * LIST_PAGE < last.total && last.rows.length > 0;
-  const lines = pages.flatMap((p) => p.rows).map((r) => ({ ...r, me: me !== null && r.rank === me.rank && r.name === me.name }));
+  const lines = pages.flatMap((p) => p.rows).map((r) => ({ ...r, me: isMe(r) }));
   return (
     <>
       {jump}
