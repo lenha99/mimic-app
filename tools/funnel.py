@@ -43,6 +43,12 @@ FUNNELS = [
         ("enter_open", "들려주기 누름", None),
         ("weekly_enter", "올라감", None),
     ]),
+    ("연습실 · 구절 코칭", [
+        ("practice_take", "녹음함", None),
+        ("coach_listen", "구절 들어 봄", None),
+        ("drill_take", "한 구절 다시 읽음", None),
+        ("drill_hit", "목표 맞춤", None),
+    ]),
     ("음감 게임", [
         ("ear_view", "들어옴", None),
         ("ear_start", "시작", None),

@@ -784,7 +784,9 @@ WEEKLY = ("weekly_view", "weekly_play", "weekly_like", "enter_open", "weekly_ent
           # 12/27 — 코코 간식(후원) 카드
           "support_view", "support_tap", "support_close", "support_copy",
           "support_code", "support_copy_code", "support_gift_view", "support_gift", "support_life",
-          "support_amount", "support_sent", "support_preview", "support_equip")
+          "support_amount", "support_sent", "support_preview", "support_equip",
+          # 1/3 — 연습실 구절 코칭: 구절 듣기 · 한 구절 다시 읽기 · 목표 맞춤
+          "coach_listen", "drill_take", "drill_hit")
 
 
 @app.function(image=slim_image, volumes={REF_DIR: volume})

@@ -52,6 +52,7 @@ web/                 # Next.js 웹앱 (유일한 클라이언트)
   lib/config.ts      # 엔드포인트 한 곳
   lib/scripts.ts     # 연습실 대본 (생성됨 — registry.json 의 scripts)
   lib/voice-analysis.ts  # 브라우저 측정: 말 속도·쉼·억양 폭·문장 끝 처짐
+  lib/coach.ts           # 구절 코칭: 구절마다 속도·말끝을 재서 고칠 구절 하나 + 목표 시간, 그 구절만 다시 읽기(components/practice/coach). 비용 0
   lib/script-match.ts    # 대본 ↔ 받아쓰기 비교 (빠뜨림·바꿈·덧붙임). 받아쓰기는 modal_app.transcribe
   lib/pause-align.ts     # 쉼 자리 맞추기 — 대본 "/"마다 쉬었는지(브라우저, 비용 0). 쉼 판정은 개수가 아니라 이걸로 한다
   app/api/ear/rank/list/ # 모든 사람 랭킹 50명씩 — 누구에게나 같은 응답이라 CDN 5분 캐시. 여기 "나"를 넣지 말 것
