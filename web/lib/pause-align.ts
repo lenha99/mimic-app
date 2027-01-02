@@ -25,9 +25,25 @@ export type MarkResult = {
   seconds: number;
 };
 export type ExtraRest = { after: number; before: string; next: string; seconds: number };
-export type PauseReport = { marks: MarkResult[]; extras: ExtraRest[]; hits: number };
+/** 쉬지 않고 이어 읽은 한 덩어리 — 쉼을 빼먹었으면 구절 여러 개가 한 덩어리다 */
+export type Part = {
+  /** 대본 그대로(문장부호 포함). 구절이 여럿이면 " / " 로 잇는다 */
+  text: string;
+  syl: number;
+  /** 첫 소리부터 잰 초 */
+  start: number;
+  end: number;
+  /** 중간에 멈춘 시간을 뺀, 실제로 말한 시간 */
+  talk: number;
+  /** 대본 구절 번호 [처음, 끝] — 테이크끼리 같은 구절을 찾을 때 */
+  from: number;
+  to: number;
+};
+export type PauseReport = {
+  parts: Part[]; 
+  marks: MarkResult[]; extras: ExtraRest[]; hits: number };
 
-type Word = { text: string; syl: number; punct: boolean; /** 화면(ScriptText)의 어절 번호 — "*최고*지?"는 두 칸으로 센다 */ id: number };
+type Word = { raw: string; text: string; syl: number; punct: boolean; /** 화면(ScriptText)의 어절 번호 — "*최고*지?"는 두 칸으로 센다 */ id: number };
 type Phrase = { words: Word[]; syl: number; first: number; paragraphAfter: boolean };
 
 const sylCount = (s: string) => (s.match(/[가-힣]/g) ?? []).length;
@@ -44,7 +60,7 @@ function phrasesOf(text: string): { phrases: Phrase[]; words: Word[] } {
         .filter((w) => /[가-힣0-9]/.test(w))
         .map((w) => {
           id += w.split("*").filter((x) => /[가-힣0-9]/.test(x)).length;
-          return { text: w.replace(/[.,!?…·"'“”‘’*]/g, ""), syl: sylCount(w), punct: /[.,!?…]["'”’*]*$/.test(w), id };
+          return { raw: w.replace(/\*/g, ""), text: w.replace(/[.,!?…·"'“”‘’*]/g, ""), syl: sylCount(w), punct: /[.,!?…]["'”’*]*$/.test(w), id };
         });
       if (!ws.length) continue;
       phrases.push({ words: ws, syl: Math.max(1, ws.reduce((s, w) => s + w.syl, 0)), first: words.length, paragraphAfter: false });
@@ -59,6 +75,11 @@ function phrasesOf(text: string): { phrases: Phrase[]; words: Word[] } {
  * rests: 처음 소리부터 잰 조용한 구간 [시작, 끝](초). span: 처음~마지막 소리(초).
  * 대본을 끝까지 읽지 않았거나 전혀 다른 말이면 자리를 못 짚는다 — null.
  */
+/** 대본에 원래 있는 짧은 말("열!", "그때")과 겹치는 소리를 뺀 군말 */
+export function realHums(hums: [number, number][], r: PauseReport): [number, number][] {
+  return hums.filter(([s, e]) => !r.parts.some((p) => Math.abs(p.start - s) < 0.06 && Math.abs(p.end - e) < 0.06));
+}
+
 export function alignPauses(text: string, rests: [number, number][], span: number): PauseReport | null {
   const { phrases, words } = phrasesOf(text);
   const M = phrases.length - 1;
@@ -127,11 +148,24 @@ export function alignPauses(text: string, rests: [number, number][], span: numbe
 
   // 짝 없는 긴 쉼 — 앞뒤로 짝지어진 자리 사이에서 말한 시간 비율로 어절을 찾는다.
   const extras: ExtraRest[] = [];
+  const parts: Part[] = [];
   let i = 0;
   for (let j = 1; j <= M + 1; j += 1) {
     if (at[j] < 0) continue;
     const g0 = at[i];
     const talk = starts(at[j]) - ends(g0) - (cumRest[at[j] - 1] - cumRest[g0]);
+    parts.push({
+      text: phrases
+        .slice(i, j)
+        .map((p) => p.words.map((w) => w.raw).join(" "))
+        .join(" / "),
+      syl: cumSyl[j] - cumSyl[i],
+      start: ends(g0),
+      end: starts(at[j]),
+      talk,
+      from: i,
+      to: j - 1,
+    });
     for (let g = g0 + 1; g < at[j]; g += 1) {
       if (len(g - 1) < EXTRA_MIN_S) continue;
       const said = starts(g) - ends(g0) - (cumRest[g - 1] - cumRest[g0]);
@@ -162,5 +196,5 @@ export function alignPauses(text: string, rests: [number, number][], span: numbe
     }
     i = j;
   }
-  return { marks, extras, hits: marks.filter((m) => m.status === "hit").length };
+  return { parts, marks, extras, hits: marks.filter((m) => m.status === "hit").length };
 }

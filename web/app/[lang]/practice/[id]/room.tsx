@@ -18,6 +18,7 @@ import { matchScript, type MatchResult } from "@/lib/script-match";
 import { transcribe } from "@/lib/transcribe-client";
 import { deleteTake, listTakes, newTakeId, saveTake, updateTake, type Take } from "@/lib/take-store";
 import { track } from "@/lib/track";
+import { Coach } from "@/components/practice/coach";
 import { Scorecard } from "@/components/practice/scorecard";
 import { analyze, analyzeBlob, decodeMono, type Analysis } from "@/lib/voice-analysis";
 import { WeeklyBanner, WeeklyEnter } from "./weekly-enter";
@@ -801,6 +802,8 @@ export default function Room({ item }: { item: RoomItem }) {
             take={open}
             n={order.get(open.id) ?? 0}
             before={before}
+            firstTake={takes.filter((t) => t.at < open.at && t.analysis?.level).sort((x, y) => x.at - y.at)[0] ?? null}
+            busy={phase !== "ready"}
             target={target}
             kind={item.kind}
             scoring={scoring && open.id === takes[0]?.id}
@@ -1142,6 +1145,8 @@ function TakeReport({
   take,
   n,
   before,
+  firstTake,
+  busy,
   target,
   kind,
   scoring,
@@ -1160,6 +1165,10 @@ function TakeReport({
   take: Take;
   n: number;
   before: Take | null;
+  /** 이 대본을 처음 읽은 테이크 — 같은 구절을 이어서 들려준다 */
+  firstTake: Take | null;
+  /** 본 녹음 중 — 구절 연습이 마이크를 같이 잡지 않게 */
+  busy: boolean;
   target: Target;
   kind: "script" | "line";
   scoring: boolean;
@@ -1248,6 +1257,8 @@ function TakeReport({
           {w}
         </p>
       ))}
+
+      <Coach key={`c-${take.id}`} take={take} first={firstTake} target={target} busy={busy} />
 
       <Scorecard
         key={take.id}

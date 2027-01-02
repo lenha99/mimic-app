@@ -49,6 +49,12 @@ export type Analysis = {
   gaps: [number, number][];
   /** 조용한 구간 [시작, 끝] — 처음 소리부터 잰 초. 쉼 자리 맞추기(lib/pause-align)용. 1/3 전 테이크엔 없다 */
   rests?: [number, number][];
+  /** 첫 소리가 나는 시각(초) — 녹음에서 구절만 잘라 들려줄 때 */
+  lead?: number;
+  /** "음…" "어…"처럼 입 모양이 안 변하는 외딴 소리 [시작, 끝] (첫 소리부터 초). 받아쓰기는 이걸 지워 버려서 소리로 찾는다 */
+  hums?: [number, number][];
+  /** 20ms 마다 음량(dB) — 구절마다 말끝이 죽는지 */
+  level?: Int8Array;
 };
 
 export async function analyzeBlob(blob: Blob, syllableCount: number | null): Promise<Analysis> {
@@ -160,6 +166,8 @@ export async function analyze(
 
   const rests = findRests(db, first, last, thr);
 
+  const hums = findHums(x, sr, hop, db, first, last, rests);
+
   // 5) 피치 (YIN) — 말소리 프레임에서만.
   const tauMin = Math.floor(sr / F0_MAX);
   const tauMax = Math.ceil(sr / F0_MIN);
@@ -264,6 +272,9 @@ export async function analyze(
     bars,
     gaps,
     rests,
+    lead: first * HOP_S,
+    hums,
+    level: Int8Array.from(db.subarray(first, last + 1), (v) => Math.max(-100, Math.round(v))),
   };
 }
 
@@ -288,6 +299,65 @@ function findRests(db: Float32Array, first: number, last: number, thr: number): 
     while (j < on.length && !on[j]) j += 1;
     if (i > 0 && j < on.length && (j - i) * HOP_S >= 0.14) out.push([i * HOP_S, j * HOP_S]);
     i = j;
+  }
+  return out;
+}
+
+/** 군말 소리의 길이(초) */
+const HUM_MIN_S = 0.16;
+const HUM_MAX_S = 1.3;
+/** 60ms 사이 소리 빛깔 변화(dB) 평균이 이보다 작으면 입 모양이 멈춘 소리다 */
+const HUM_STILL_DB = 7.5;
+/** 길게 이어지면 진짜 말일 때가 많아 더 엄하게 본다 */
+const HUM_LONG_S = 0.65;
+const HUM_STILL_LONG_DB = 5.5;
+const HUM_BANDS = [250, 450, 750, 1100, 1600, 2300, 3200];
+
+/**
+ * 쉼과 쉼 사이에 혼자 떨어져 있고, 소리 빛깔이 거의 안 변하는 짧은 소리 = "음…" "어…".
+ * 말소리는 자음·모음이 바뀌며 빛깔이 계속 변한다. 앞뒤 말에 붙은 군말은 못 잡는다(그래서 화면에 "뚜렷한"이라고 쓴다).
+ */
+function findHums(x: Float32Array, sr: number, hop: number, db: Float32Array, first: number, last: number, rests: [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  const edges: [number, number][] = [[0, 0], ...rests, [(last - first + 1) * HOP_S, 0]];
+  for (let i = 0; i + 1 < edges.length; i += 1) {
+    const s = edges[i][1];
+    const e = edges[i + 1][0];
+    if (e - s < HUM_MIN_S || e - s > HUM_MAX_S) continue;
+    // 낱말 안의 받침·된소리 틈(0.14~0.2초)에 갇힌 음절은 군말이 아니다. 녹음 맨 앞뒤는 조용한 것으로 친다.
+    const before = i === 0 ? 1 : edges[i][1] - edges[i][0];
+    const after = i + 2 === edges.length ? 1 : edges[i + 1][1] - edges[i + 1][0];
+    if (Math.max(before, after) < 0.26 || Math.min(before, after) < 0.18) continue;
+    const a = first + Math.round(s / HOP_S);
+    const b = Math.min(db.length - 1, first + Math.round(e / HOP_S) - 1);
+    let top = -100;
+    for (let f = a; f <= b; f += 1) top = Math.max(top, db[f]);
+    const bands: number[][] = [];
+    for (let f = a; f <= b; f += 1) {
+      if (db[f] < top - 14) continue; // 시작·끝의 작아지는 곳은 뺀다
+      const o = f * hop;
+      const v = HUM_BANDS.map((hz) => {
+        const w = (2 * Math.PI * hz) / sr;
+        let re = 0;
+        let im = 0;
+        for (let j = 0; j < WIN; j += 1) {
+          const h = 0.5 - 0.5 * Math.cos((2 * Math.PI * j) / WIN);
+          re += x[o + j] * h * Math.cos(w * j);
+          im += x[o + j] * h * Math.sin(w * j);
+        }
+        return 10 * Math.log10(re * re + im * im + 1e-7);
+      });
+      const mean = v.reduce((p, q) => p + q, 0) / v.length;
+      bands.push(v.map((q) => q - mean));
+    }
+    if (bands.length * HOP_S < HUM_MIN_S * 0.75) continue;
+    let diff = 0;
+    let n = 0;
+    for (let k = 3; k < bands.length; k += 1) {
+      for (let q = 0; q < HUM_BANDS.length; q += 1) diff += Math.abs(bands[k][q] - bands[k - 3][q]);
+      n += HUM_BANDS.length;
+    }
+    if (n && diff / n < (e - s > HUM_LONG_S ? HUM_STILL_LONG_DB : HUM_STILL_DB)) out.push([s, e]);
   }
   return out;
 }

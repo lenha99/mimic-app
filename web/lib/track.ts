@@ -144,6 +144,9 @@ export type TrackKind =
   | "install_help"
   | "ear_name"
   | "ear_rank_browse"
+  | "coach_listen"
+  | "drill_take"
+  | "drill_hit"
   // 설치한 앱의 "로그인하고 기록 지키기"
   | "app_login_tap"
   // 12/27 — 코코 간식(후원) 카드: 보임 · 사 주기 누름 · 닫음 (via=자리)
